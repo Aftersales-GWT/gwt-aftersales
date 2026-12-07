@@ -2297,22 +2297,26 @@ function renderOrder(mc){
   const ACTIVE_STATUS = ['In Progress','In progress','Payment','Open','To Invoice','On hold','Project '];
   const GROUPS_ORDER  = ['AMC','O&M','Service','Re-Routing','Retrofit','Trading'];
 
-  let data = SALES_DATA.filter(r => {
+  // Every filter except Status (Year, group, Sales Person, Challenges)
+  const base = SALES_DATA.filter(r => {
     // Year filter
     if(oYear!=='all' && r.salesYear !== parseInt(oYear)) return false;
     // Group filter (active group from subnav)
     const grpNorm = r.group.replace('RR-Trade','Re-Routing').replace('RR-Retrofit','Retrofit');
     if(activeGroup!=='ALL' && grpNorm !== activeGroup && r.group !== activeGroup) return false;
-    // Status filter
+    // Sales person filter
+    if(oSales!=='all' && r.salesPerson !== oSales) return false;
+    // Challenges filter
+    if(oChallengesOnly){const c=(r.challenges||'').trim().toLowerCase();if(!c||c==='-'||c==='–'||c==='--'||c==='nan'||c==='n/a'||c==='none') return false;}
+    return true;
+  });
+  // Table rows: base + Status filter
+  let data = base.filter(r => {
     if(oStatus==='active'    && !ACTIVE_STATUS.includes(r.status)) return false;
     if(oStatus==='closed'    && r.status !== 'Closed') return false;
     if(oStatus==='inprogress'&& !['In Progress','In progress'].includes(r.status)) return false;
     if(oStatus==='payment'   && r.status !== 'Payment') return false;
     if(oStatus==='open'      && r.status !== 'Open') return false;
-    // Sales person filter
-    if(oSales!=='all' && r.salesPerson !== oSales) return false;
-    // Challenges filter
-    if(oChallengesOnly){const c=(r.challenges||'').trim().toLowerCase();if(!c||c==='-'||c==='–'||c==='--'||c==='nan'||c==='n/a'||c==='none') return false;}
     return true;
   });
 
@@ -2325,9 +2329,10 @@ function renderOrder(mc){
     return new Date(a.endDate)-new Date(b.endDate);
   });
 
-  // KPI totals follow every selected filter (group, year, status, sales person,
-  // challenges) — i.e. the same rows the table below shows.
-  const allGrp = data;
+  // KPI cards follow Year, group, Sales Person and Challenges, but NOT Status:
+  // the cards are themselves a status breakdown (Active vs Closed vs Payment),
+  // so applying the Status filter would zero out Closed when "Active" is picked.
+  const allGrp = base;
   const allActive   = allGrp.filter(r=>ACTIVE_STATUS.includes(r.status));
   const allClosed   = allGrp.filter(r=>r.status==='Closed');
   const totalActVal = allActive.reduce((s,r)=>s+r.orderValTax,0);
@@ -3057,22 +3062,27 @@ async function generatePPT(scope){
         const oYear2=(document.getElementById('oYear')||{}).value||'all';
         const oStatus2=(document.getElementById('oStatus')||{}).value||'active';
         const ACTS=['In Progress','In progress','Payment','Open','To Invoice','On hold','Project '];
-        let data=SALES_DATA.filter(r=>{
+        const oSales2=(document.getElementById('oSales')||{}).value||'all';
+        // base = every filter except Status (used for the KPI bar)
+        const base2=SALES_DATA.filter(r=>{
           if(oYear2!=='all'&&r.salesYear!==parseInt(oYear2))return false;
           const gn=r.group.replace('RR-Trade','Re-Routing').replace('RR-Retrofit','Retrofit');
           if(activeGroup!=='ALL'&&gn!==activeGroup&&r.group!==activeGroup)return false;
+          if(oSales2!=='all'&&r.salesPerson!==oSales2)return false;
+          if(oChallengesOnly){const c=(r.challenges||'').trim().toLowerCase();if(!c||c==='-'||c==='–'||c==='--'||c==='nan'||c==='n/a'||c==='none')return false;}
+          return true;
+        });
+        // table rows = base + Status filter
+        let data=base2.filter(r=>{
           if(oStatus2==='active'&&!ACTS.includes(r.status))return false;
           if(oStatus2==='closed'&&r.status!=='Closed')return false;
           if(oStatus2==='inprogress'&&!['In Progress','In progress'].includes(r.status))return false;
           if(oStatus2==='payment'&&r.status!=='Payment')return false;
           if(oStatus2==='open'&&r.status!=='Open')return false;
-          const oSales2=(document.getElementById('oSales')||{}).value||'all';
-          if(oSales2!=='all'&&r.salesPerson!==oSales2)return false;
-          if(oChallengesOnly){const c=(r.challenges||'').trim().toLowerCase();if(!c||c==='-'||c==='–'||c==='--'||c==='nan'||c==='n/a'||c==='none')return false;}
           return true;
         });
         data.sort((a,b)=>b.orderValTax-a.orderValTax);
-        const allG2=data;
+        const allG2=base2;
         const allAct=allG2.filter(r=>ACTS.includes(r.status));
         const totActV=allAct.reduce((s,r)=>s+r.orderValTax,0);
         const avgPct2=allAct.length>0?(allAct.reduce((s,r)=>s+r.complPct,0)/allAct.length).toFixed(0):0;
