@@ -2233,10 +2233,10 @@ function renderSiteReport(mc){
 
   mc.innerHTML=`
     <div class="kpi-grid" style="grid-template-columns:repeat(4,1fr)">
-      <div class="kpi" style="border-top:3px solid #dc2626"><div class="kpi-lbl">LOW LIGHT ITEMS</div><div class="kpi-val" style="color:#dc2626">${SITE_DATA.length}</div><div class="kpi-sub">${llOpen} still open</div></div>
+      <div class="kpi" style="border-top:3px solid #dc2626"><div class="kpi-lbl">LOW LIGHT ITEMS</div><div class="kpi-val" style="color:#dc2626">${ll.length}</div><div class="kpi-sub">${llOpen} still open</div></div>
       <div class="kpi" style="border-top:3px solid #d97706"><div class="kpi-lbl">HIGH RISK ISSUES</div><div class="kpi-val" style="color:#d97706">${llHigh}</div><div class="kpi-sub">require attention</div></div>
-      <div class="kpi" style="border-top:3px solid #16a34a"><div class="kpi-lbl">HIGH LIGHT ITEMS</div><div class="kpi-val" style="color:#16a34a">${HIGHLIGHT_DATA.length}</div><div class="kpi-sub">achievements</div></div>
-      <div class="kpi" style="border-top:3px solid #6366f1"><div class="kpi-lbl">RESOLVED</div><div class="kpi-val" style="color:#6366f1">${llResolved}</div><div class="kpi-sub">of ${SITE_DATA.length} items</div></div>
+      <div class="kpi" style="border-top:3px solid #16a34a"><div class="kpi-lbl">HIGH LIGHT ITEMS</div><div class="kpi-val" style="color:#16a34a">${hl.length}</div><div class="kpi-sub">achievements</div></div>
+      <div class="kpi" style="border-top:3px solid #6366f1"><div class="kpi-lbl">RESOLVED</div><div class="kpi-val" style="color:#6366f1">${llResolved}</div><div class="kpi-sub">of ${ll.length} items</div></div>
     </div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
       <div class="tcard" style="border-left:4px solid #dc2626">
@@ -2319,11 +2319,9 @@ function renderOrder(mc){
     return new Date(a.endDate)-new Date(b.endDate);
   });
 
-  // KPI totals from all active for this group
-  const allGrp = SALES_DATA.filter(r=>{
-    const gn = r.group.replace('RR-Trade','Re-Routing').replace('RR-Retrofit','Retrofit');
-    return activeGroup==='ALL'||gn===activeGroup||r.group===activeGroup;
-  });
+  // KPI totals follow every selected filter (group, year, status, sales person,
+  // challenges) — i.e. the same rows the table below shows.
+  const allGrp = data;
   const allActive   = allGrp.filter(r=>ACTIVE_STATUS.includes(r.status));
   const allClosed   = allGrp.filter(r=>r.status==='Closed');
   const totalActVal = allActive.reduce((s,r)=>s+r.orderValTax,0);
@@ -3058,10 +3056,16 @@ async function generatePPT(scope){
           if(activeGroup!=='ALL'&&gn!==activeGroup&&r.group!==activeGroup)return false;
           if(oStatus2==='active'&&!ACTS.includes(r.status))return false;
           if(oStatus2==='closed'&&r.status!=='Closed')return false;
+          if(oStatus2==='inprogress'&&!['In Progress','In progress'].includes(r.status))return false;
+          if(oStatus2==='payment'&&r.status!=='Payment')return false;
+          if(oStatus2==='open'&&r.status!=='Open')return false;
+          const oSales2=(document.getElementById('oSales')||{}).value||'all';
+          if(oSales2!=='all'&&r.salesPerson!==oSales2)return false;
+          if(oChallengesOnly){const c=(r.challenges||'').trim().toLowerCase();if(!c||c==='-'||c==='–'||c==='--'||c==='nan'||c==='n/a'||c==='none')return false;}
           return true;
         });
         data.sort((a,b)=>b.orderValTax-a.orderValTax);
-        const allG2=SALES_DATA.filter(r=>{const gn=r.group.replace('RR-Trade','Re-Routing').replace('RR-Retrofit','Retrofit');return activeGroup==='ALL'||gn===activeGroup||r.group===activeGroup;});
+        const allG2=data;
         const allAct=allG2.filter(r=>ACTS.includes(r.status));
         const totActV=allAct.reduce((s,r)=>s+r.orderValTax,0);
         const avgPct2=allAct.length>0?(allAct.reduce((s,r)=>s+r.complPct,0)/allAct.length).toFixed(0):0;
