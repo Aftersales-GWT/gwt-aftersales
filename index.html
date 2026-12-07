@@ -2172,21 +2172,27 @@ function renderRec(mc){
 
 
 /* ── SLIDE 6: SITE REPORT ── */
-function renderSiteReport(mc){
-  const fd2=d=>{if(!d)return'–';const dt=new Date(d);return isNaN(dt)?d:dt.toLocaleDateString('en-AE',{day:'2-digit',month:'short',year:'numeric'});};
-
-  // Filter low lights
-  let ll=SITE_DATA.filter(r=>{
+// Site Report filters (Month / Risk / Status) — shared by the page and the PPT export.
+function _srFilterLL(){
+  return SITE_DATA.filter(r=>{
     if(srMonth!=='all'){const dm=r.date?new Date(r.date):null;if(!dm||isNaN(dm)||String(dm.getMonth()+1)!==srMonth)return false;}
     if(srRisk!=='all'&&(r.risk||'').toLowerCase()!==srRisk.toLowerCase())return false;
     if(srStatus!=='all'){const rs=(r.status||'').toLowerCase(),fs=srStatus.toLowerCase();if(rs!==fs&&!(fs==='done'&&(rs==='resolved'||rs==='closed'||rs==='completed')))return false;}
     return true;
   });
-  // Filter high lights
-  let hl=HIGHLIGHT_DATA.filter(r=>{
+}
+function _srFilterHL(){
+  return HIGHLIGHT_DATA.filter(r=>{
     if(srMonth!=='all'){const dm=r.date?new Date(r.date):null;if(!dm||isNaN(dm)||String(dm.getMonth()+1)!==srMonth)return false;}
     return true;
   });
+}
+
+function renderSiteReport(mc){
+  const fd2=d=>{if(!d)return'–';const dt=new Date(d);return isNaN(dt)?d:dt.toLocaleDateString('en-AE',{day:'2-digit',month:'short',year:'numeric'});};
+
+  let ll=_srFilterLL();
+  let hl=_srFilterHL();
 
   const llOpen=ll.filter(r=>!['done','resolved','closed','completed'].includes((r.status||'').toLowerCase())).length;
   const llHigh=ll.filter(r=>(r.risk||'').toLowerCase()==='high').length;
@@ -3002,22 +3008,23 @@ async function generatePPT(scope){
       else if(s==='site'){
         const sl=pptx.addSlide();
         hdr(sl,'Site Report','Low lights and high lights from site operations');
-        const llOpen2=SITE_DATA.filter(r=>!['done','resolved','closed','completed'].includes((r.status||'').toLowerCase())).length;
-        const llHigh2=SITE_DATA.filter(r=>(r.risk||'').toLowerCase()==='high').length;
-        const llRes2=SITE_DATA.filter(r=>['done','resolved','closed','completed'].includes((r.status||'').toLowerCase())).length;
-        kpiBar(sl,[{label:'Low Light Items',val:String(SITE_DATA.length),col:RED},{label:'High Risk Issues',val:String(llHigh2),col:'d97706'},{label:'High Light Items',val:String(HIGHLIGHT_DATA.length),col:GRN},{label:'Resolved',val:String(llRes2),col:'6366f1'}]);
+        const SR_LL=_srFilterLL(), SR_HL=_srFilterHL();
+        const llOpen2=SR_LL.filter(r=>!['done','resolved','closed','completed'].includes((r.status||'').toLowerCase())).length;
+        const llHigh2=SR_LL.filter(r=>(r.risk||'').toLowerCase()==='high').length;
+        const llRes2=SR_LL.filter(r=>['done','resolved','closed','completed'].includes((r.status||'').toLowerCase())).length;
+        kpiBar(sl,[{label:'Low Light Items',val:String(SR_LL.length),col:RED},{label:'High Risk Issues',val:String(llHigh2),col:'d97706'},{label:'High Light Items',val:String(SR_HL.length),col:GRN},{label:'Resolved',val:String(llRes2),col:'6366f1'}]);
         // Low Lights table
         sl.addText('Low Lights',{x:0.1,y:TBL_TOP,w:3,h:0.3,fontSize:13,color:'b91c1c',bold:true,isTextBox:true});
-        sl.addText(llOpen2+' Open · '+SITE_DATA.length+' Total',{x:3.2,y:TBL_TOP+0.04,w:3,h:0.24,fontSize:9,color:LGRY,isTextBox:true});
+        sl.addText(llOpen2+' Open · '+SR_LL.length+' Total',{x:3.2,y:TBL_TOP+0.04,w:3,h:0.24,fontSize:9,color:LGRY,isTextBox:true});
         const llCols=['Project','Date','Description','Risk','Solution Date','Status'];
         const llCW=[2.2,0.85,2.9,0.68,0.83,0.68]; // sum=8.14=TBL_W*0.62
         const llRows2=[];
         llRows2.push(llCols.map(c=>({text:c,options:{bold:true,color:WHITE,fill:{color:'b91c1c'},align:'center',fontSize:7.5,valign:'middle'}})));
         llRows2[0][0].options.align='left'; llRows2[0][2].options.align='left';
-        if(SITE_DATA.length===0){
-          llRows2.push([{text:'No site report data configured',options:{color:LGRY,fontSize:9,colspan:6,align:'center',fill:{color:WHITE},valign:'middle'}}]);
+        if(SR_LL.length===0){
+          llRows2.push([{text:SITE_DATA.length===0?'No site report data configured':'No low light items match the current filters',options:{color:LGRY,fontSize:9,colspan:6,align:'center',fill:{color:WHITE},valign:'middle'}}]);
         } else {
-          SITE_DATA.forEach((r,i)=>{
+          SR_LL.forEach((r,i)=>{
             const bg=i%2===0?'FFF5F5':WHITE;
             const rCol=(r.risk||'').toLowerCase()==='high'?RED:(r.risk||'').toLowerCase()==='medium'?'d97706':GRN;
             const stCol=['done','resolved','closed','completed'].includes((r.status||'').toLowerCase())?GRN:'d97706';
@@ -3027,16 +3034,16 @@ async function generatePPT(scope){
         sl.addTable(llRows2,{x:0.1,y:TBL_TOP+0.35,w:TBL_W*0.62,colW:llCW,rowH:0.26,border:{type:'solid',pt:0.5,color:'FECACA'},autoPage:true,autoPageRepeatHeader:true});
         // High Lights table
         sl.addText('High Lights',{x:TBL_W*0.64,y:TBL_TOP,w:3,h:0.3,fontSize:13,color:'15803d',bold:true,isTextBox:true});
-        sl.addText(HIGHLIGHT_DATA.length+' Items',{x:TBL_W*0.64+3.1,y:TBL_TOP+0.04,w:2,h:0.24,fontSize:9,color:LGRY,isTextBox:true});
+        sl.addText(SR_HL.length+' Items',{x:TBL_W*0.64+3.1,y:TBL_TOP+0.04,w:2,h:0.24,fontSize:9,color:LGRY,isTextBox:true});
         const hlCols=['Project','Date','Description'];
         const hlCW=[1.5,0.75,2.35]; // sum=4.60=TBL_W*0.35
         const hlRows2=[];
         hlRows2.push(hlCols.map(c=>({text:c,options:{bold:true,color:WHITE,fill:{color:'15803d'},align:'center',fontSize:7.5,valign:'middle'}})));
         hlRows2[0][0].options.align='left'; hlRows2[0][2].options.align='left';
-        if(HIGHLIGHT_DATA.length===0){
-          hlRows2.push([{text:'No highlights data',options:{color:LGRY,fontSize:9,colspan:3,align:'center',fill:{color:WHITE},valign:'middle'}}]);
+        if(SR_HL.length===0){
+          hlRows2.push([{text:HIGHLIGHT_DATA.length===0?'No highlights data':'No highlight items match the current filters',options:{color:LGRY,fontSize:9,colspan:3,align:'center',fill:{color:WHITE},valign:'middle'}}]);
         } else {
-          HIGHLIGHT_DATA.forEach((r,i)=>{
+          SR_HL.forEach((r,i)=>{
             const bg=i%2===0?'F0FDF4':WHITE;
             hlRows2.push([{text:r.project||'–',options:{fill:{color:bg},align:'left',fontSize:8,bold:true,valign:'middle'}},{text:r.date?new Date(r.date).toLocaleDateString('en-AE',{day:'2-digit',month:'short'}):'–',options:{fill:{color:bg},align:'center',fontSize:7.5,valign:'middle'}},{text:r.desc||'–',options:{fill:{color:bg},align:'left',fontSize:7.5,valign:'middle'}}]);
           });
