@@ -873,7 +873,9 @@ function buildGroupSubnav(){
 // Group filter chips (All Groups + AMC/O&M/etc) used by the AR & Recovery and
 // Order Status toolbars — used to live in the shared subnav row, now that slot
 // is taken by the category sub-item nav, so each toolbar renders its own copy.
-function _grpChipBar(){
+// badgeFor: optional fn(group) -> badge text. Default = overdue-invoice count
+// (AR / Recovery); Order Status passes active-order counts instead.
+function _grpChipBar(badgeFor){
   const GRP_COLORS={AMC:'#005599','O&M':'#0891b2','Re-Routing':'#7c3aed','Retrofit':'#d97706',Service:'#16a34a',Trading:'#dc2626'};
   function pillBtn(lbl,badge,col,isActive,onclick){
     const bg=isActive?col:'#fff', fc=isActive?'#fff':col;
@@ -883,9 +885,13 @@ function _grpChipBar(){
   }
   let html = pillBtn('All Groups','','#003366',activeGroup==='ALL',"activeGroup='ALL';buildToolbar();renderActive()");
   GROUPS.forEach(g=>{
-    const rows=REC_DATA.filter(r=>r.group===g);
-    const od=rows.filter(r=>r.status==='Overdue').length;
-    const badge=od>0?'⚠ '+od:(rows.length>0?String(rows.length):'');
+    let badge;
+    if(badgeFor){ badge=badgeFor(g); }
+    else {
+      const rows=REC_DATA.filter(r=>r.group===g);
+      const od=rows.filter(r=>r.status==='Overdue').length;
+      badge=od>0?'⚠ '+od:(rows.length>0?String(rows.length):'');
+    }
     const col=GRP_COLORS[g]||'#003366';
     html += pillBtn(g, badge, col, g===activeGroup, "activeGroup='"+g+"';buildToolbar();renderActive()");
   });
@@ -1085,10 +1091,27 @@ function buildToolbar(){
       ${printBtn}`;
   }
   if(slide.toolbar==='order'){
+    // Keep the current selections across toolbar rebuilds (group chip / Challenges clicks).
+    const _prev=id=>{const el=document.getElementById(id);return el?el.value:null;};
+    const pYear=_prev('oYear')||'2026', pStatus=_prev('oStatus'), pSales=_prev('oSales'), pSort=_prev('oSort');
+    // Chip badge = active orders in that group for the selected Year / Sales Person / Challenges.
+    const ACT=['In Progress','In progress','Payment','Open','To Invoice','On hold','Project '];
+    const activeCount=g=>{
+      const n=SALES_DATA.filter(r=>{
+        const gn=r.group.replace('RR-Trade','Re-Routing').replace('RR-Retrofit','Retrofit');
+        if(gn!==g && r.group!==g) return false;
+        if(!ACT.includes(r.status)) return false;
+        if(pYear!=='all' && r.salesYear!==parseInt(pYear)) return false;
+        if(pSales && pSales!=='all' && r.salesPerson!==pSales) return false;
+        if(oChallengesOnly){const c=(r.challenges||'').trim().toLowerCase();if(!c||c==='-'||c==='–'||c==='--'||c==='nan'||c==='n/a'||c==='none') return false;}
+        return true;
+      }).length;
+      return String(n);
+    };
     tb.innerHTML=`
-      ${_grpChipBar()}
+      ${_grpChipBar(activeCount)}
       <span class="flbl">Year</span>
-      <select class="fsel" id="oYear" onchange="renderActive()">
+      <select class="fsel" id="oYear" onchange="buildToolbar();renderActive()">
         <option value="all">All Years</option>
         <option value="2023">2023</option>
         <option value="2024">2024</option>
@@ -1107,7 +1130,7 @@ function buildToolbar(){
       </select>
       <div class="fdiv"></div>
       <span class="flbl">Sales Person</span>
-      <select class="fsel" id="oSales" onchange="renderActive()">
+      <select class="fsel" id="oSales" onchange="buildToolbar();renderActive()">
         <option value="all">All</option>
         <option value="Toby">Toby</option>
         <option value="Bala">Bala</option>
@@ -1130,6 +1153,8 @@ function buildToolbar(){
         <span style="font-size:12px">⚠</span> ${oChallengesOnly?'All Orders':'With Challenges'}
       </button>
       ${printBtn}`;
+    const _set=(id,v)=>{const el=document.getElementById(id);if(el&&v!==null&&[...el.options].some(o=>o.value===v))el.value=v;};
+    _set('oYear',pYear); _set('oStatus',pStatus); _set('oSales',pSales); _set('oSort',pSort);
   }
   if(slide.toolbar==='late'){
     tb.innerHTML=`
