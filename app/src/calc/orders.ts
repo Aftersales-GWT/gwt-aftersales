@@ -73,8 +73,19 @@ export function orderStatus(orders: Order[], f: F) {
     GROUPS.map((g) => [g, ordersBase(orders, f, g).filter((r) => ACTIVE_STATUS.includes(r.status)).length]),
   )
 
+  // Flow cards: count + value per status, under every filter except Status
+  const stage = (status: string) => {
+    const l = base.filter((r) => statusMatches(r, status))
+    return { count: l.length, value: l.reduce((s, r) => s + r.orderValTax, 0) }
+  }
+  const stages = {
+    all: stage('all'), closed: stage('closed'), payment: stage('payment'),
+    inprogress: stage('inprogress'), open: stage('open'), active: stage('active'),
+  }
+
   return {
     kpi,
+    stages,
     rows: sorted,
     clients,
     chipCounts,

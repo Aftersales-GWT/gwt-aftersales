@@ -1,71 +1,98 @@
 import clsx from 'clsx'
 import { AlertTriangle, ChevronDown, Database, Download, Loader2, Menu, Printer, RefreshCw, X } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import { SOURCES } from '../lib/sources'
 import type { SourceKey } from '../lib/types'
-import { ACTION_PATHS, LOCKED, NAV, findItem, type NavItem } from '../nav'
+import { ACTION_PATHS, ALL_ITEMS, LOCKED, NAV, type NavGroup, type NavItem } from '../nav'
 import { useData } from '../store/data'
 import { Badge, Button } from './ui'
 
-function Item({ item, onNav }: { item: NavItem; onNav: () => void }) {
+const groupsFor = (): NavGroup[] => (LOCKED ? [{ label: 'Action Centre', items: ALL_ITEMS.filter((i) => ACTION_PATHS.includes(i.path)) }] : NAV)
+const inGroup = (g: NavGroup, path: string) => [...g.items, ...(g.more ?? [])].some((i) => i.path === path)
+
+/** One entry inside a dropdown menu: icon, label and a one-line description. */
+function MenuItem({ item, onNav }: { item: NavItem; onNav: () => void }) {
   const I = item.icon
   return (
     <NavLink
       to={item.path}
       end
       onClick={onNav}
-      className={({ isActive }) =>
-        clsx(
-          'group flex items-center gap-2.5 rounded-lg px-2.5 py-[7px] text-[13px] font-medium transition-colors',
-          isActive ? 'bg-white/12 text-white shadow-[inset_2px_0_0_#38bdf8]' : 'text-slate-300 hover:bg-white/6 hover:text-white',
-        )
-      }
+      className={({ isActive }) => clsx('flex items-start gap-3 rounded-lg px-3 py-2 transition-colors', isActive ? 'bg-brand-50' : 'hover:bg-slate-50')}
     >
-      <I className="size-4 shrink-0 opacity-80" strokeWidth={2} />
-      <span className="truncate">{item.label}</span>
+      {({ isActive }) => (
+        <>
+          <I className={clsx('mt-0.5 size-4 shrink-0', isActive ? 'text-brand-600' : 'text-ink-4')} />
+          <span className="min-w-0">
+            <span className={clsx('block text-[13px] font-medium', isActive ? 'text-brand-600' : 'text-ink')}>{item.label}</span>
+            <span className="block text-xs text-ink-3">{item.desc}</span>
+          </span>
+        </>
+      )}
     </NavLink>
   )
 }
 
-function Sidebar({ onNav }: { onNav: () => void }) {
+function TopNav() {
   const loc = useLocation()
-  const groups = LOCKED
-    ? [{ label: 'Action Centre', items: NAV.flatMap((g) => [...g.items, ...(g.more ?? [])]).filter((i) => ACTION_PATHS.includes(i.path)) }]
-    : NAV
-  const moreActive = NAV.some((g) => g.more?.some((m) => m.path === loc.pathname))
-  const [moreOpen, setMoreOpen] = useState(moreActive)
-  useEffect(() => { if (moreActive) setMoreOpen(true) }, [moreActive])
+  const [open, setOpen] = useState<string | null>(null)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => setOpen(null), [loc.pathname])
+  useEffect(() => {
+    const close = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(null) }
+    document.addEventListener('mousedown', close)
+    return () => document.removeEventListener('mousedown', close)
+  }, [])
 
   return (
-    <div className="flex h-full flex-col bg-navy-900 text-white">
-      <div className="flex items-center gap-3 px-4 pt-4 pb-5">
-        <div className="rounded-lg bg-white px-2 py-1.5"><img src="./gwt-logo.png" alt="GWT" className="h-6 w-auto" /></div>
-        <div className="leading-tight">
-          <div className="text-[13px] font-semibold">After Sales</div>
-          <div className="text-[11px] text-slate-400">Progress Review</div>
-        </div>
-      </div>
-      <nav className="scroll-thin flex-1 space-y-5 overflow-y-auto px-3 pb-4">
-        {groups.map((g) => (
-          <div key={g.label}>
-            <div className="mb-1.5 px-2.5 text-[10.5px] font-semibold tracking-wider text-slate-500 uppercase">{g.label}</div>
-            <div className="space-y-0.5">
-              {g.items.map((i) => <Item key={i.path} item={i} onNav={onNav} />)}
-              {'more' in g && g.more && (
-                <>
-                  <button onClick={() => setMoreOpen((o) => !o)} className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-[7px] text-[13px] font-medium text-slate-400 hover:bg-white/6 hover:text-white">
-                    <ChevronDown className={clsx('size-4 transition-transform', !moreOpen && '-rotate-90')} />
-                    More finance
-                  </button>
-                  {moreOpen && <div className="ml-3 space-y-0.5 border-l border-white/10 pl-2">{g.more.map((i) => <Item key={i.path} item={i} onNav={onNav} />)}</div>}
-                </>
-              )}
-            </div>
+    <nav ref={ref} className="hidden items-center gap-0.5 lg:flex">
+      {groupsFor().map((g) => {
+        const active = inGroup(g, loc.pathname)
+        const cls = clsx('inline-flex h-9 items-center gap-1 rounded-lg px-3 text-[13.5px] font-medium transition-colors', active ? 'bg-white/15 text-white' : 'text-slate-300 hover:bg-white/8 hover:text-white')
+        // A group with a single page is a plain link; locked mode lists its pages directly
+        if (g.items.length === 1 && !g.more) return <NavLink key={g.label} to={g.items[0].path} end className={cls}>{g.items[0].label}</NavLink>
+        if (LOCKED) return g.items.map((i) => <NavLink key={i.path} to={i.path} end className={({ isActive }) => clsx('inline-flex h-9 items-center rounded-lg px-3 text-[13.5px] font-medium', isActive ? 'bg-white/15 text-white' : 'text-slate-300 hover:bg-white/8 hover:text-white')}>{i.label}</NavLink>)
+        return (
+          <div key={g.label} className="relative">
+            <button className={cls} onClick={() => setOpen(open === g.label ? null : g.label)} aria-expanded={open === g.label}>
+              {g.label}
+              <ChevronDown className={clsx('size-3.5 transition-transform', open === g.label && 'rotate-180')} />
+            </button>
+            {open === g.label && (
+              <div className={clsx('absolute top-11 left-0 z-50 rounded-xl border border-slate-200 bg-white p-2 shadow-xl', g.more ? 'grid w-[640px] grid-cols-2 gap-x-2' : 'w-80')}>
+                <div>
+                  {g.more && <div className="px-3 pt-1 pb-1.5 text-[10.5px] font-semibold tracking-wider text-ink-4 uppercase">Action Centre</div>}
+                  {g.items.map((i) => <MenuItem key={i.path} item={i} onNav={() => setOpen(null)} />)}
+                </div>
+                {g.more && (
+                  <div className="border-l border-slate-100 pl-2">
+                    <div className="px-3 pt-1 pb-1.5 text-[10.5px] font-semibold tracking-wider text-ink-4 uppercase">Analysis</div>
+                    {g.more.map((i) => <MenuItem key={i.path} item={i} onNav={() => setOpen(null)} />)}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )
+      })}
+    </nav>
+  )
+}
+
+/** Small screens: the menu opens as a full list under the bar. */
+function MobileMenu({ onClose }: { onClose: () => void }) {
+  return (
+    <div className="no-print fixed inset-0 z-50 lg:hidden">
+      <div className="absolute inset-0 bg-slate-900/40" onClick={onClose} />
+      <div className="scroll-thin absolute inset-x-0 top-14 max-h-[calc(100vh-3.5rem)] overflow-y-auto bg-white p-3 shadow-xl">
+        {groupsFor().map((g) => (
+          <div key={g.label} className="mb-2">
+            <div className="px-3 pt-2 pb-1 text-[10.5px] font-semibold tracking-wider text-ink-4 uppercase">{g.label}</div>
+            {[...g.items, ...(g.more ?? [])].map((i) => <MenuItem key={i.path} item={i} onNav={onClose} />)}
           </div>
         ))}
-      </nav>
-      <div className="border-t border-white/10 px-4 py-3 text-[11px] text-slate-500">Gulf Water Treatment Co. · <span className="italic">Engineering Every Drop</span></div>
+      </div>
     </div>
   )
 }
@@ -73,7 +100,7 @@ function Sidebar({ onNav }: { onNav: () => void }) {
 function DataPanel({ onClose }: { onClose: () => void }) {
   const { status, load, loading, lastLoaded, warnings } = useData()
   return (
-    <div className="absolute top-11 right-0 z-50 w-[420px] max-w-[calc(100vw-2rem)] rounded-xl border border-slate-200 bg-white p-4 shadow-xl">
+    <div className="absolute top-11 right-0 z-50 w-[420px] max-w-[calc(100vw-2rem)] rounded-xl border border-slate-200 bg-white p-4 text-ink shadow-xl">
       <div className="mb-3 flex items-center justify-between">
         <div>
           <div className="text-sm font-semibold">Data connection</div>
@@ -90,7 +117,7 @@ function DataPanel({ onClose }: { onClose: () => void }) {
                 <div className="text-[13px] font-medium">{SOURCES[k].sheet}</div>
                 <div className="truncate text-xs text-ink-3">{s.state === 'error' ? s.error : s.state === 'ok' ? `${s.rows} rows · via ${s.via}` : s.state}</div>
               </div>
-              {s.state === 'ok' ? <Badge tone="good">Live</Badge> : s.state === 'error' ? <Badge tone="critical">Failed</Badge> : s.state === 'loading' ? <Badge tone="neutral">Loading</Badge> : <Badge tone="neutral">Idle</Badge>}
+              {s.state === 'ok' ? <Badge tone="good">Live</Badge> : s.state === 'error' ? <Badge tone="critical">Failed</Badge> : <Badge tone="neutral">{s.state === 'loading' ? 'Loading' : 'Idle'}</Badge>}
             </li>
           )
         })}
@@ -107,60 +134,61 @@ function DataPanel({ onClose }: { onClose: () => void }) {
   )
 }
 
+const barBtn = 'inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium text-slate-200 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-50'
+
 export function Layout({ children, onExport, exporting }: { children: ReactNode; onExport: () => void; exporting: boolean }) {
-  const loc = useLocation()
-  const item = findItem(loc.pathname)
   const { loading, status, warnings, load } = useData()
-  const [drawer, setDrawer] = useState(false)
+  const [menu, setMenu] = useState(false)
   const [panel, setPanel] = useState(false)
+  const loc = useLocation()
+  useEffect(() => setMenu(false), [loc.pathname])
   const failed = Object.values(status).filter((s) => s.state === 'error').length
   const ok = Object.values(status).filter((s) => s.state === 'ok').length
 
   return (
-    <div className="flex h-full">
-      <aside className="no-print hidden w-60 shrink-0 lg:block"><Sidebar onNav={() => {}} /></aside>
-      {drawer && (
-        <div className="no-print fixed inset-0 z-50 lg:hidden">
-          <div className="absolute inset-0 bg-slate-900/40" onClick={() => setDrawer(false)} />
-          <div className="absolute inset-y-0 left-0 w-64"><Sidebar onNav={() => setDrawer(false)} /></div>
-        </div>
-      )}
-
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="no-print sticky top-0 z-40 flex h-14 shrink-0 items-center gap-3 border-b border-slate-200 bg-white/90 px-4 backdrop-blur md:px-6">
-          <button className="rounded-md p-1.5 text-ink-2 hover:bg-slate-100 lg:hidden" onClick={() => setDrawer(true)}><Menu className="size-5" /></button>
-          <div className="min-w-0 flex-1">
-            <div className="truncate text-[13px] text-ink-3">{LOCKED ? 'Action Centre' : NAV.find((g) => [...g.items, ...(g.more ?? [])].some((i) => i.path === loc.pathname))?.label}</div>
-            <div className="-mt-0.5 truncate text-[15px] font-semibold">{item?.label ?? 'Not found'}</div>
-          </div>
+    <div className="flex h-full flex-col">
+      <header className="no-print sticky top-0 z-40 flex h-14 shrink-0 items-center gap-3 bg-navy-900 px-4 text-white shadow-[0_1px_0_rgba(255,255,255,0.06)] md:px-6">
+        <button className="rounded-md p-1.5 text-slate-200 hover:bg-white/10 lg:hidden" onClick={() => setMenu((m) => !m)} aria-label="Menu">
+          {menu ? <X className="size-5" /> : <Menu className="size-5" />}
+        </button>
+        <NavLink to={LOCKED ? ACTION_PATHS[0] : '/'} className="mr-3 flex shrink-0 items-center gap-2.5">
+          <span className="rounded-md bg-white px-1.5 py-1"><img src="./gwt-logo.png" alt="GWT" className="h-5 w-auto" /></span>
+          <span className="hidden leading-tight xl:block">
+            <span className="block text-[13px] font-semibold">After Sales</span>
+            <span className="block text-[10.5px] text-slate-400">Progress Review</span>
+          </span>
+        </NavLink>
+        <TopNav />
+        <div className="ml-auto flex items-center gap-1">
           <div className="relative">
-            <button
-              onClick={() => setPanel((p) => !p)}
-              className={clsx('inline-flex h-8 items-center gap-2 rounded-lg border px-2.5 text-[12.5px] font-medium', failed ? 'border-red-200 bg-red-50 text-red-800' : 'border-slate-300 bg-white text-ink-2 hover:bg-slate-50')}
-            >
+            <button onClick={() => setPanel((p) => !p)} className={clsx(barBtn, failed && 'bg-red-500/20 text-red-100')} title="Data connection">
               {loading ? <Loader2 className="size-4 animate-spin" /> : <Database className="size-4" />}
-              <span className="hidden sm:inline">{loading ? 'Loading data…' : failed ? `${failed} source${failed > 1 ? 's' : ''} failed` : `${ok}/4 sheets live`}</span>
+              <span className="hidden sm:inline">{loading ? 'Loading…' : failed ? `${failed} failed` : `${ok}/4 live`}</span>
             </button>
             {panel && <DataPanel onClose={() => setPanel(false)} />}
           </div>
-          <Button icon={RefreshCw} onClick={() => load()} disabled={loading} title="Reload data from the sheets"><span className="hidden md:inline">Refresh</span></Button>
+          <button className={barBtn} onClick={() => load()} disabled={loading} title="Reload data from the sheets"><RefreshCw className="size-4" /><span className="hidden 2xl:inline">Refresh</span></button>
           {!LOCKED && (
             <>
-              <Button icon={Printer} onClick={() => window.print()} title="Print or save this page as PDF"><span className="hidden md:inline">Print</span></Button>
-              <Button variant="primary" icon={exporting ? Loader2 : Download} onClick={onExport} disabled={exporting || loading}><span className="hidden sm:inline">{exporting ? 'Exporting…' : 'Export PPT'}</span></Button>
+              <button className={barBtn} onClick={() => window.print()} title="Print or save this page as PDF"><Printer className="size-4" /><span className="hidden 2xl:inline">Print</span></button>
+              <button onClick={onExport} disabled={exporting || loading} className="ml-1 inline-flex h-8 items-center gap-1.5 rounded-lg bg-white px-3 text-[13px] font-semibold text-navy-900 hover:bg-slate-100 disabled:opacity-60">
+                {exporting ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />}
+                <span className="hidden sm:inline">{exporting ? 'Exporting…' : 'Export PPT'}</span>
+              </button>
             </>
           )}
-        </header>
+        </div>
+      </header>
+      {menu && <MobileMenu onClose={() => setMenu(false)} />}
 
-        {warnings.length > 0 && (
-          <div className="no-print flex items-start gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-[13px] text-amber-900 md:px-6">
-            <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-            <div className="space-y-0.5">{warnings.map((w, i) => <div key={i}>{w.message}</div>)}</div>
-          </div>
-        )}
+      {warnings.length > 0 && (
+        <div className="no-print flex items-start gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-[13px] text-amber-900 md:px-6">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+          <div className="space-y-0.5">{warnings.map((w, i) => <div key={i}>{w.message}</div>)}</div>
+        </div>
+      )}
 
-        <main className="print-full scroll-thin flex-1 overflow-y-auto">{children}</main>
-      </div>
+      <main className="print-full scroll-thin flex-1 overflow-y-auto">{children}</main>
     </div>
   )
 }

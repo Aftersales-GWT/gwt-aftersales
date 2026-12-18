@@ -109,7 +109,8 @@ export function siteReport(low: LowLight[], high: HighLight[], f: Filters['site'
     if (f.risk !== 'all' && (r.risk || '').toLowerCase() !== f.risk.toLowerCase()) return false
     if (f.status !== 'all') {
       const rs = (r.status || '').toLowerCase(), fs = f.status.toLowerCase()
-      if (rs !== fs && !(fs === 'done' && isSiteDone(rs))) return false
+      // 'Open' = anything not yet done (same rule as the Open items card); 'Done' includes resolved/closed/completed
+      if (fs === 'open' ? isSiteDone(rs) : rs !== fs && !(fs === 'done' && isSiteDone(rs))) return false
     }
     return true
   })

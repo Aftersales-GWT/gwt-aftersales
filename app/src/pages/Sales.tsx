@@ -149,7 +149,7 @@ export function OrderPipeline() {
       <KpiGrid cols={5}>
         {PIPELINE_STAGES.map((s) => {
           const m = STAGE_META[s]
-          return <Kpi key={s} label={s} value={d.byStage[s].count} sub={aed(d.byStage[s].value)} icon={m.icon} />
+          return <Kpi key={s} label={s} value={d.byStage[s].count} sub={aed(d.byStage[s].value)} icon={m.icon} selected={f.stage === s} onClick={() => set({ stage: f.stage === s ? 'all' : s })} />
         })}
         <Kpi label="Win rate" value={closed ? `${Math.round((d.byStage.Won.count / closed) * 100)}%` : '–'} sub={`${d.byStage.Won.count} of ${closed} closed`} icon={CheckCircle2} />
       </KpiGrid>

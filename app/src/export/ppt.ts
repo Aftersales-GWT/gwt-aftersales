@@ -184,7 +184,8 @@ export async function exportPpt() {
     const f = F.orders
     const d = orderStatus(data.orders, f)
     const s = body('Order Status', `${grp(f.group)} · ${yr(f.year)} · status ${f.status}${f.sales !== 'all' ? ` · ${f.sales}` : ''}`)
-    kpis(s, [['Active orders', String(d.kpi.active)], ['Active value', aed(d.kpi.activeVal)], ['Closed orders', String(d.kpi.closed)], ['Closed value', aed(d.kpi.closedVal)], ['Avg completion', `${d.kpi.avgPct}%`]])
+    const st = d.stages
+    kpis(s, ([['Orders booked', st.all], ['Closed', st.closed], ['Payment', st.payment], ['In progress', st.inprogress], ['Open', st.open], ['Active', st.active]] as const).map(([l, x]) => [l, `${x.count} · ${aed(x.value)}`] as [string, string]))
     table(s, [
       [hdr('Client'), hdr('Project'), hdr('Group'), hdr('Status'), hdr('End date'), hdr('Done', 'right'), hdr('Delay', 'right'), hdr('Value', 'right')],
       ...d.rows.map((x) => { const dd = delayDays(x); return [c(x.client), c(x.proj), c(x.group), c(x.status), c(date(x.endDate)), r(`${x.complPct}%`), r(dd && dd > 0 ? `${dd}d` : '–'), r(money(x.orderValTax))] }),

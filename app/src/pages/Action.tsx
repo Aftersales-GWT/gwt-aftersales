@@ -1,13 +1,14 @@
 import clsx from 'clsx'
-import { CalendarClock, Coins, FileCheck2, FileClock, FileWarning, Hash, HandCoins, Wallet } from 'lucide-react'
+import { CalendarClock, Coins, FileWarning, Hash, Wallet } from 'lucide-react'
 import { Fragment, useMemo, type ReactNode } from 'react'
-import { Badge, Card, Empty, Expander, Field, FilterBar, GroupTag, Kpi, KpiGrid, Page, Segmented, Select, TableWrap, Toggle, groupOptions, monthOptions, useExpand, yearOptions, type Opt, type Tone } from '../components/ui'
+import { Badge, Card, Empty, Expander, Field, FilterBar, Flow, FlowArrow, FlowCard, FlowSplit, StatusDot, GroupTag, Kpi, KpiGrid, Page, Segmented, Select, TableWrap, Toggle, groupOptions, monthOptions, useExpand, yearOptions, type Opt, type Tone } from '../components/ui'
 import {
-  cashInflow, contractValue, groupTree, invState, invTrackDate, invoiceTracking, paymentTracking, renewals, splitTill, type InvState,
+  cashInflow, contractValue, invoiceFlow, paymentFlow, groupTree, invState, invTrackDate, invoiceTracking, paymentTracking, renewals, splitTill, type InvState,
 } from '../calc/action'
 import { GROUPS } from '../lib/constants'
 import { daysUntil } from '../lib/dates'
-import { aed, compact, date, plural } from '../lib/format'
+import { aed, compact, date, pct, plural } from '../lib/format'
+import { ACTUAL, PLAN } from './Overview'
 import { useContractYears, useInvoiceYears } from '../lib/hooks'
 import type { Invoice, Order } from '../lib/types'
 import { useData } from '../store/data'
@@ -96,17 +97,21 @@ export function Renewals() {
   const rows = useMemo(() => renewals(orders, f), [orders, f])
   const split = splitTill(rows, f, (r) => r.endDate)
   const val = (rs: Order[]) => aed(rs.reduce((s, r) => s + contractValue(r), 0))
-  const expiring30 = rows.filter((r) => { const n = daysUntil(r.endDate); return n !== null && n >= 0 && n <= 30 }).length
-  const expired = rows.filter((r) => (daysUntil(r.endDate) ?? 1) < 0).length
+  // Card filters use the End date range (and clear Year/Month, like the range dropdown does)
+  const setRange = (r: TrackFilter['range']) => set(f.range === r ? { range: 'all' } : { range: r, year: 'all', month: 'all', till: false })
+  // Card counts ignore the range so they don't collapse to the card that's selected
+  const unranged = useMemo(() => renewals(orders, { ...f, range: 'all' }), [orders, f])
+  const expiring30 = unranged.filter((r) => { const n = daysUntil(r.endDate); return n !== null && n >= 0 && n <= 30 }).length
+  const expired = unranged.filter((r) => (daysUntil(r.endDate) ?? 1) < 0).length
 
   return (
     <Page title="Contract Renewals" subtitle="AMC and O&M contracts by End Date. Set Status to Closed or Renewed in the sheet to remove a contract from the Open list.">
       <TrackFilters f={f} set={set} reset={reset} years={years} groups={[{ value: 'all', label: 'AMC + O&M' }, { value: 'AMC', label: 'AMC' }, { value: 'O&M', label: 'O&M' }]} statusLabels={['Open', 'Closed']} rangeLabel="End date" />
       <KpiGrid cols={4}>
-        <Kpi label="Contracts" value={rows.length} icon={Hash} />
+        <Kpi label="Contracts" value={unranged.length} sub={val(unranged)} icon={Hash} selected={f.range === 'all'} onClick={() => set({ range: 'all' })} />
         <Kpi label="Contract value" value={val(rows)} icon={Wallet} />
-        <Kpi label="Expiring in 30 days" value={expiring30} icon={CalendarClock} tone={expiring30 ? 'serious' : 'good'} sub="Renew soon" />
-        <Kpi label="Already expired" value={expired} icon={FileWarning} tone={expired ? 'critical' : 'good'} sub="Past end date" />
+        <Kpi label="Expiring in 30 days" value={expiring30} icon={CalendarClock} tone={expiring30 ? 'serious' : 'good'} sub="Renew soon" selected={f.range === '30'} onClick={() => setRange('30')} />
+        <Kpi label="Already expired" value={expired} icon={FileWarning} tone={expired ? 'critical' : 'good'} sub="Past end date" selected={f.range === 'overdue'} onClick={() => setRange('overdue')} />
       </KpiGrid>
       <Card pad={!split ? false : true} title={split ? undefined : `${plural(rows.length, 'contract')} · ${val(rows)}`}>
         {split ? (
@@ -194,18 +199,26 @@ export function InvoiceTracking() {
   const [f, set, reset] = usePageFilters('invoiceTracking')
   const years = useInvoiceYears()
   const rows = useMemo(() => invoiceTracking(invoices, f), [invoices, f])
+  // Cards use every filter except Status, so the whole flow stays visible
+  const fl = useMemo(() => invoiceFlow(invoiceTracking(invoices, { ...f, status: 'all' })), [invoices, f])
   const split = splitTill(rows, f, invTrackDate)
   const tot = (rs: Invoice[], k: (r: Invoice) => number) => rs.reduce((s, r) => s + k(r), 0)
 
   return (
-    <Page title="Invoice Tracking" subtitle="Planned invoices by Invoice Plan Date (falls back to Invoice Date). Open = not yet invoiced.">
+    <Page title="Invoice Tracking" subtitle="Planned invoices by Invoice Plan Date (falls back to Invoice Date). Click a card to filter the table.">
       <TrackFilters f={f} set={set} reset={reset} years={years} groups={groupOptions()} statusLabels={['To invoice', 'Invoiced']} rangeLabel="Plan date" />
-      <KpiGrid cols={4}>
-        <Kpi label="Planned" value={aed(tot(rows, (r) => r.invPlan))} icon={FileClock} />
-        <Kpi label="Invoiced" value={aed(tot(rows, (r) => r.invAmt))} icon={FileCheck2} />
-        <Kpi label="Gap / pending" value={aed(tot(rows, gap))} icon={FileWarning} tone={tot(rows, gap) ? 'warning' : 'good'} sub="Planned not yet invoiced" />
-        <Kpi label="Items" value={rows.length} icon={Hash} sub={`${rows.filter((r) => invState(r) === 'overdue').length} past plan date`} />
-      </KpiGrid>
+      <Flow>
+        <FlowCard label="Planned" primary={aed(fl.planned.value)} secondary={plural(fl.planned.count, 'invoice')} accent={PLAN} selected={f.status === 'all'} onClick={() => set({ status: 'all' })} />
+        <FlowArrow />
+        <FlowCard label="Invoiced" primary={aed(fl.invoiced.value)} secondary={`${plural(fl.invoiced.count, 'invoice')} · ${pct(fl.invoiced.value, fl.planned.value)} of plan`} accent={ACTUAL} selected={f.status === 'closed'} onClick={() => set({ status: f.status === 'closed' ? 'all' : 'closed' })} />
+        <FlowArrow />
+        <FlowCard label="Pending" primary={aed(fl.pending.value)} secondary={plural(fl.pending.count, 'item')} sub={fl.pendingLate ? <><StatusDot tone="critical" />{fl.pendingLate} past plan date</> : undefined} accent="#f2a600" selected={f.status === 'open'} onClick={() => set({ status: f.status === 'open' ? 'all' : 'open' })} />
+        <FlowArrow />
+        <FlowSplit label="Invoiced vs plan date" parts={[
+          { label: 'On time', tone: 'good', primary: fl.onTimePct === null ? '–' : `${fl.onTimePct}%`, secondary: `${fl.onTime.count} · ${aed(fl.onTime.value)}` },
+          { label: 'Delayed', tone: 'critical', primary: fl.onTimePct === null ? '–' : `${100 - fl.onTimePct}%`, secondary: `${fl.delayed.count} · ${aed(fl.delayed.value)}` },
+        ]} />
+      </Flow>
       <Card pad={!!split}>
         {split ? (
           <div className="space-y-6">
@@ -243,19 +256,32 @@ export function PaymentTracking() {
   const [f, set, reset] = usePageFilters('paymentTracking')
   const years = useInvoiceYears()
   const rows = useMemo(() => paymentTracking(invoices, f), [invoices, f])
+  const fl = useMemo(() => paymentFlow(paymentTracking(invoices, { ...f, status: 'all' })), [invoices, f])
   const split = splitTill(rows, f, invTrackDate)
   const tot = (rs: Invoice[], k: (r: Invoice) => number) => rs.reduce((s, r) => s + k(r), 0)
-  const od = rows.filter((r) => r.payDue > 0 && r.daysOD > 0)
 
   return (
-    <Page title="Payment Tracking" subtitle="Invoiced items. Year/Month use the Invoice Plan Date (same as Invoice Tracking); the range filter uses the Payment Due Date.">
+    <Page title="Payment Tracking" subtitle="Invoiced items. Year/Month use the Invoice Plan Date; the range filter uses the Payment Due Date. Click a card to filter the table.">
       <TrackFilters f={f} set={set} reset={reset} years={years} groups={groupOptions()} statusLabels={['Outstanding', 'Collected']} rangeLabel="Due date" />
-      <KpiGrid cols={4}>
-        <Kpi label="Invoiced" value={aed(tot(rows, (r) => r.invAmt))} icon={FileCheck2} />
-        <Kpi label="Received" value={aed(tot(rows, (r) => r.payRec))} icon={HandCoins} />
-        <Kpi label="Outstanding" value={aed(tot(rows, (r) => r.payDue))} icon={Wallet} />
-        <Kpi label="Overdue" value={aed(tot(od, (r) => r.payDue))} icon={FileWarning} tone={od.length ? 'critical' : 'good'} sub={plural(od.length, 'invoice')} />
-      </KpiGrid>
+      <Flow>
+        <FlowCard label="Invoiced" primary={aed(fl.invoiced.value)} secondary={plural(fl.invoiced.count, 'invoice')} accent={PLAN} selected={f.status === 'all'} onClick={() => set({ status: 'all' })} />
+        <FlowArrow />
+        <FlowCard label="Targeted" primary={aed(fl.targeted.value)} secondary={plural(fl.targeted.count, 'invoice')} accent="#6a4ce2" />
+        <FlowArrow />
+        <FlowCard label="Collected" primary={aed(fl.collected.value)} secondary={plural(fl.collected.count, 'payment')} sub={`${pct(fl.collected.value, fl.invoiced.value)} of invoiced`} accent={ACTUAL} selected={f.status === 'closed'} onClick={() => set({ status: f.status === 'closed' ? 'all' : 'closed' })} />
+        <FlowArrow />
+        <button title={f.status === 'open' ? 'Click again to clear this filter' : 'Click to filter by this'} onClick={() => set({ status: f.status === 'open' ? 'all' : 'open' })} className="flex min-w-[260px] flex-[1.6] text-left">
+          <FlowSplit className={f.status === 'open' ? 'w-full border-navy-900! ring-2 ring-navy-900/15' : 'w-full hover:border-slate-300'} label="Balance to collect" total={aed(fl.balance.value)} parts={[
+            { label: 'Overdue', tone: 'critical', primary: aed(fl.overdue.value), secondary: plural(fl.overdue.count, 'invoice') },
+            { label: 'Upcoming', tone: 'neutral', primary: aed(fl.upcoming.value), secondary: plural(fl.upcoming.count, 'invoice') },
+          ]} />
+        </button>
+        <FlowArrow />
+        <FlowSplit label="Collected vs due date" parts={[
+          { label: 'On time', tone: 'good', primary: fl.onTimePct === null ? '–' : `${fl.onTimePct}%`, secondary: `${fl.onTime.count} · ${aed(fl.onTime.value)}` },
+          { label: 'Delayed', tone: 'critical', primary: fl.onTimePct === null ? '–' : `${100 - fl.onTimePct}%`, secondary: `${fl.delayed.count} · ${aed(fl.delayed.value)}` },
+        ]} />
+      </Flow>
       <Card pad={!!split}>
         {split ? (
           <div className="space-y-6">

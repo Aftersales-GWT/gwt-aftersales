@@ -42,17 +42,26 @@ export function KpiGrid({ children, cols = 6 }: { children: ReactNode; cols?: nu
   return <div className={clsx('grid grid-cols-2 gap-3 md:grid-cols-3', c)}>{children}</div>
 }
 
-export function Kpi({ label, value, sub, icon: Icon, tone, accent }: { label: string; value: ReactNode; sub?: ReactNode; icon?: LucideIcon; tone?: Tone; accent?: string }) {
+export function Kpi({ label, value, sub, icon: Icon, tone, accent, onClick, selected }: { label: string; value: ReactNode; sub?: ReactNode; icon?: LucideIcon; tone?: Tone; accent?: string; onClick?: () => void; selected?: boolean }) {
+  const Tag = onClick ? 'button' : 'div'
   return (
-    <div className="card relative overflow-hidden rounded-xl border border-slate-200/80 bg-white px-4 py-3.5 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+    <Tag
+      onClick={onClick}
+      title={onClick ? (selected ? 'Click again to clear this filter' : 'Click to filter by this') : undefined}
+      className={clsx(
+        'card relative flex flex-col justify-start overflow-hidden rounded-xl border bg-white px-4 py-3.5 text-left shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition',
+        selected ? 'border-navy-900 ring-2 ring-navy-900/15' : 'border-slate-200/80',
+        onClick && !selected && 'cursor-pointer hover:border-slate-300 hover:shadow-sm',
+      )}
+    >
       {accent && <span className="absolute inset-y-0 left-0 w-1" style={{ background: accent }} />}
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex w-full items-center justify-between gap-2">
         <span className="text-[11px] font-semibold tracking-wide text-ink-3 uppercase">{label}</span>
         {Icon && <Icon className="size-4 text-ink-4" strokeWidth={2} />}
       </div>
       <div className="mt-1.5 text-[22px] leading-tight font-semibold tracking-tight text-ink">{value}</div>
       {sub && <div className="mt-1 flex items-center gap-1.5 text-xs text-ink-3">{tone && <StatusDot tone={tone} />}{sub}</div>}
-    </div>
+    </Tag>
   )
 }
 
@@ -267,4 +276,60 @@ export function Progress({ value, tone }: { value: number; tone?: Tone }) {
 
 export function Note({ children }: { children: ReactNode }) {
   return <p className="text-xs text-ink-3">{children}</p>
+}
+
+/* ── Flow cards: stages joined by arrows, each with a value and a count ── */
+export function Flow({ children }: { children: ReactNode }) {
+  return <div className="flex flex-wrap items-stretch gap-2">{children}</div>
+}
+
+export function FlowArrow() {
+  return (
+    <div className="flex items-center text-ink-4" aria-hidden>
+      <ChevronRight className="size-5" strokeWidth={2.5} />
+    </div>
+  )
+}
+
+export function FlowCard({ label, primary, secondary, sub, accent, selected, onClick, className }: { label: string; primary: ReactNode; secondary?: ReactNode; sub?: ReactNode; accent?: string; selected?: boolean; onClick?: () => void; className?: string }) {
+  const Tag = onClick ? 'button' : 'div'
+  return (
+    <Tag
+      onClick={onClick}
+      title={onClick ? (selected ? 'Click again to clear this filter' : 'Click to filter by this') : undefined}
+      className={clsx(
+        'card relative flex min-w-[150px] flex-1 flex-col justify-start overflow-hidden rounded-xl border bg-white px-4 py-3 text-left shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition',
+        selected ? 'border-navy-900 ring-2 ring-navy-900/15' : 'border-slate-200/80',
+        onClick && !selected && 'hover:border-slate-300 hover:shadow-sm',
+        className,
+      )}
+    >
+      {accent && <span className="absolute inset-x-0 top-0 h-1" style={{ background: accent }} />}
+      <div className="text-[11px] font-semibold tracking-wide text-ink-3 uppercase">{label}</div>
+      <div className="mt-1 text-[22px] leading-tight font-semibold tracking-tight whitespace-nowrap text-ink">{primary}</div>
+      {secondary && <div className="mt-0.5 text-[13px] font-medium text-ink-2">{secondary}</div>}
+      {sub && <div className="mt-1 flex items-center gap-1.5 text-xs text-ink-3">{sub}</div>}
+    </Tag>
+  )
+}
+
+/** One card split into two halves (e.g. Overdue | Upcoming, On time | Delayed). */
+export function FlowSplit({ label, total, parts, className }: { label: string; total?: ReactNode; parts: { label: string; primary: ReactNode; secondary?: ReactNode; tone?: Tone }[]; className?: string }) {
+  return (
+    <div className={clsx('card min-w-[260px] flex-[1.6] rounded-xl border border-slate-200/80 bg-white px-4 py-3 shadow-[0_1px_2px_rgba(16,24,40,0.04)]', className)}>
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-[11px] font-semibold tracking-wide text-ink-3 uppercase">{label}</span>
+        {total && <span className="text-[13px] font-semibold text-ink">{total}</span>}
+      </div>
+      <div className="mt-1.5 grid grid-cols-2 divide-x divide-slate-200">
+        {parts.map((p, i) => (
+          <div key={p.label} className={i ? 'pl-3' : 'pr-3'}>
+            <div className="flex items-center gap-1.5 text-xs font-medium text-ink-2">{p.tone && <StatusDot tone={p.tone} />}{p.label}</div>
+            <div className="mt-0.5 text-[17px] leading-tight font-semibold tracking-tight whitespace-nowrap text-ink">{p.primary}</div>
+            {p.secondary && <div className="text-xs text-ink-3">{p.secondary}</div>}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
 }

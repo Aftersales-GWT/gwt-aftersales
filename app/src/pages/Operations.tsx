@@ -1,6 +1,6 @@
-import { Activity, AlertOctagon, CheckCircle2, CircleDollarSign, ClipboardCheck, Gauge, Lightbulb, ListTodo, Wallet } from 'lucide-react'
+import { AlertOctagon, Lightbulb, ListTodo } from 'lucide-react'
 import { Fragment, useMemo } from 'react'
-import { Badge, Card, Empty, Expander, Field, FilterBar, GroupChips, GroupTag, Kpi, KpiGrid, Page, Progress, Segmented, Select, TableWrap, Toggle, monthOptions, useExpand, yearOptions, type Tone } from '../components/ui'
+import { Badge, Card, Empty, Expander, Field, Flow, FlowArrow, FlowCard, FilterBar, GroupChips, GroupTag, Kpi, KpiGrid, Page, Progress, Segmented, Select, TableWrap, Toggle, monthOptions, useExpand, type Tone } from '../components/ui'
 import { siteReport, isSiteDone } from '../calc/misc'
 import { delayDays, orderStatus } from '../calc/orders'
 import { hasText } from '../lib/constants'
@@ -8,6 +8,16 @@ import { aed, date, money, plural } from '../lib/format'
 import { useSalesPeople, useSalesYears } from '../lib/hooks'
 import { useData } from '../store/data'
 import { usePageFilters } from '../store/filters'
+
+const NAVY = '#0b2545'
+/** Status cards after "Orders booked" (categorical slots in fixed order; status colours stay reserved). */
+const ORDER_FLOW = [
+  { key: 'closed', label: 'Closed', color: '#257de0' },
+  { key: 'payment', label: 'Payment', color: '#f47230' },
+  { key: 'inprogress', label: 'In progress', color: '#00b894' },
+  { key: 'open', label: 'Open', color: '#f2a600' },
+  { key: 'active', label: 'Active', color: '#6a4ce2' },
+] as const
 
 export const ORDER_STATUSES = [
   { value: 'active', label: 'Active' },
@@ -37,24 +47,25 @@ export function OrderStatus() {
   const open = (k: string) => ex.has(k) || d.clients.length <= 3
 
   return (
-    <Page title="Order Status" subtitle="Cards follow every filter except Status; the table also applies Status">
+    <Page title="Order Status" subtitle="Number and value of orders by status. Click a card to show those orders below.">
       <FilterBar onReset={reset}>
         <Field label="Group"><GroupChips value={f.group} onChange={(g) => set({ group: g })} counts={d.chipCounts} badgeTitle="Active orders" /></Field>
-        <Field label="Sales year"><Select value={f.year} onChange={(v) => set({ year: v })} options={yearOptions(years)} /></Field>
+        <Field label="Sales year"><Segmented value={f.year} onChange={(v) => set({ year: v })} options={[...years.map((y) => ({ value: String(y), label: String(y) })), { value: 'all', label: 'All' }]} /></Field>
         <Field label="Sales person"><Select value={f.sales} onChange={(v) => set({ sales: v })} options={[{ value: 'all', label: 'Everyone' }, ...people.map((p) => ({ value: p, label: p }))]} /></Field>
         <Field label="Status"><Segmented value={f.status} onChange={(v) => set({ status: v })} options={ORDER_STATUSES} /></Field>
         <Field label="Sort"><Select value={f.sort} onChange={(v) => set({ sort: v })} options={[{ value: 'value', label: 'Value' }, { value: 'pct', label: 'Completion' }, { value: 'date', label: 'End date' }, { value: 'client', label: 'Client' }]} /></Field>
         <Field label=" "><Toggle checked={f.challengesOnly} onChange={(v) => set({ challengesOnly: v })} label="With challenges only" /></Field>
       </FilterBar>
 
-      <KpiGrid>
-        <Kpi label="Active orders" value={d.kpi.active} icon={Activity} accent="#257de0" />
-        <Kpi label="Active order value" value={aed(d.kpi.activeVal)} icon={CircleDollarSign} />
-        <Kpi label="Closed orders" value={d.kpi.closed} icon={CheckCircle2} />
-        <Kpi label="Closed order value" value={aed(d.kpi.closedVal)} icon={Wallet} />
-        <Kpi label="Avg completion" value={`${d.kpi.avgPct}%`} sub="Active orders" icon={Gauge} />
-        <Kpi label="In payment stage" value={d.kpi.payment} icon={ClipboardCheck} />
-      </KpiGrid>
+      <Flow>
+        <FlowCard label="Orders booked" primary={d.stages.all.count} secondary={aed(d.stages.all.value)} accent={NAVY} selected={f.status === 'all'} onClick={() => set({ status: 'all' })} />
+        <FlowArrow />
+        {ORDER_FLOW.map((s) => (
+          <FlowCard key={s.key} label={s.label} primary={d.stages[s.key].count} secondary={aed(d.stages[s.key].value)} accent={s.color}
+            sub={s.key === 'active' ? `${d.kpi.avgPct}% avg completion` : undefined}
+            selected={f.status === s.key} onClick={() => set({ status: f.status === s.key ? 'all' : s.key })} />
+        ))}
+      </Flow>
 
       <Card
         title={`${plural(d.rows.length, 'order')} · ${plural(d.clients.length, 'client')}`}
@@ -127,9 +138,9 @@ export function SiteReport() {
       </FilterBar>
 
       <KpiGrid cols={4}>
-        <Kpi label="Low lights" value={d.ll.length} icon={ListTodo} />
-        <Kpi label="Open items" value={d.kpi.open} icon={AlertOctagon} tone={d.kpi.open ? 'warning' : 'good'} sub={d.kpi.open ? 'Need action' : 'All closed'} />
-        <Kpi label="High risk" value={d.kpi.high} icon={AlertOctagon} tone={d.kpi.high ? 'critical' : 'good'} sub="Low lights rated High" />
+        <Kpi label="Low lights" value={d.ll.length} icon={ListTodo} selected={f.risk === 'all' && f.status === 'all'} onClick={() => set({ risk: 'all', status: 'all' })} />
+        <Kpi label="Open items" value={d.kpi.open} icon={AlertOctagon} tone={d.kpi.open ? 'warning' : 'good'} sub={d.kpi.open ? 'Need action' : 'All closed'} selected={f.status === 'Open'} onClick={() => set({ status: f.status === 'Open' ? 'all' : 'Open' })} />
+        <Kpi label="High risk" value={d.kpi.high} icon={AlertOctagon} tone={d.kpi.high ? 'critical' : 'good'} sub="Low lights rated High" selected={f.risk === 'High'} onClick={() => set({ risk: f.risk === 'High' ? 'all' : 'High' })} />
         <Kpi label="High lights" value={d.hl.length} icon={Lightbulb} />
       </KpiGrid>
 

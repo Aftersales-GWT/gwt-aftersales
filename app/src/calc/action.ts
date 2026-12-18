@@ -179,3 +179,48 @@ export function cashInflow(invoices: Invoice[], forecast: boolean) {
     .sort((a, b) => b.sum - a.sum)
   return { cols, tree, total, totalSum: sumOf(total) }
 }
+
+/* ── Flow cards for the tracking pages (computed with Status = All) ── */
+export interface Amt { count: number; value: number }
+const amt = (rows: Invoice[], v: (r: Invoice) => number): Amt => ({ count: rows.length, value: rows.reduce((s, r) => s + v(r), 0) })
+const share = (a: number, b: number) => (a + b ? Math.round((a / (a + b)) * 100) : null)
+
+/** Planned → Invoiced → Pending → On time / Delayed (invoice date vs plan date). */
+export function invoiceFlow(rows: Invoice[]) {
+  const invoiced = rows.filter((r) => r.invAmt > 0)
+  const timed = invoiced.filter((r) => r.invDate && r.invPlanDate)
+  const onTime = timed.filter((r) => r.invDate! <= r.invPlanDate!)
+  const delayed = timed.filter((r) => r.invDate! > r.invPlanDate!)
+  return {
+    planned: amt(rows.filter((r) => r.invPlan > 0), (r) => r.invPlan),
+    invoiced: amt(invoiced, (r) => r.invAmt),
+    pending: amt(rows.filter((r) => r.invPlan - r.invAmt > 0), (r) => r.invPlan - r.invAmt),
+    pendingLate: rows.filter((r) => r.invAmt === 0 && r.invPlanDate && r.invPlanDate < todayISO()).length,
+    onTime: amt(onTime, (r) => r.invAmt),
+    delayed: amt(delayed, (r) => r.invAmt),
+    onTimePct: share(onTime.length, delayed.length),
+  }
+}
+
+/** Invoiced → Targeted → Collected → Balance (overdue | upcoming) → On time / Delayed (payment date vs due date). */
+export function paymentFlow(rows: Invoice[]) {
+  const today = todayISO()
+  const open = rows.filter((r) => r.payDue > 0)
+  const overdue = open.filter((r) => r.payDueDate && r.payDueDate < today)
+  const upcoming = open.filter((r) => !(r.payDueDate && r.payDueDate < today))
+  const paid = rows.filter((r) => r.payRec > 0)
+  const timed = paid.filter((r) => r.payDate && r.payDueDate)
+  const onTime = timed.filter((r) => r.payDate! <= r.payDueDate!)
+  const delayed = timed.filter((r) => r.payDate! > r.payDueDate!)
+  return {
+    invoiced: amt(rows, (r) => r.invAmt),
+    targeted: amt(rows.filter((r) => r.tgtPmt > 0), (r) => r.tgtPmt),
+    collected: amt(paid, (r) => r.payRec),
+    balance: amt(open, (r) => r.payDue),
+    overdue: amt(overdue, (r) => r.payDue),
+    upcoming: amt(upcoming, (r) => r.payDue),
+    onTime: amt(onTime, (r) => r.payRec),
+    delayed: amt(delayed, (r) => r.payRec),
+    onTimePct: share(onTime.length, delayed.length),
+  }
+}

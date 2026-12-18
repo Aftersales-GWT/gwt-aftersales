@@ -2,7 +2,7 @@ import clsx from 'clsx'
 import { CalendarCheck, CalendarDays, FileText, LayoutGrid, List, Percent, Send, Trophy, Workflow, XCircle } from 'lucide-react'
 import { useMemo } from 'react'
 import { Badge, Card, Empty, Field, FilterBar, Kpi, KpiGrid, Page, Segmented, Select, TableWrap, monthOptions } from '../components/ui'
-import { TRACKER_PERIODS, effStage, fieldTracker, overdueFlag } from '../calc/misc'
+import { TRACKER_PERIODS, TRACKER_STAGES, effStage, fieldTracker, overdueFlag } from '../calc/misc'
 import { aed, plural, shortDate } from '../lib/format'
 import type { Lead } from '../lib/types'
 import { useData } from '../store/data'
@@ -20,6 +20,8 @@ const STAGE_COLOR: Record<string, string> = {
   Lost: '#dc3c3d',
 }
 
+const OPEN_STAGES = TRACKER_STAGES.map((s) => s.key as string).filter((x) => x !== 'Won' && x !== 'Lost')
+
 function Flag({ r }: { r: Lead }) {
   const o = overdueFlag(r)
   return o ? <Badge tone={o.urgent ? 'critical' : 'warning'}>{o.text}</Badge> : null
@@ -30,6 +32,9 @@ export function FieldTracker() {
   const [f, set, reset] = usePageFilters('tracker')
   const d = useMemo(() => fieldTracker(leads, f), [leads, f])
   const k = d.kpi
+  // Cards set the stage filter; clicking the selected card again clears it
+  const only = (keys: string[]) => f.stages.length === keys.length && keys.every((x) => f.stages.includes(x))
+  const pick = (keys: string[]) => set({ stages: only(keys) ? [] : keys })
   const toggleStage = (s: string) => set({ stages: f.stages.includes(s) ? f.stages.filter((x) => x !== s) : [...f.stages, s] })
 
   return (
@@ -45,9 +50,9 @@ export function FieldTracker() {
         <Kpi label="Visits done" value={k.svCompleted} icon={CalendarCheck} />
         <Kpi label="Reports out" value={k.reportOut} icon={FileText} />
         <Kpi label="Proposals sent" value={k.proposals} icon={Send} />
-        <Kpi label="Won" value={k.won} sub={aed(k.wonVal)} icon={Trophy} />
-        <Kpi label="Lost" value={k.lost} icon={XCircle} />
-        <Kpi label="In pipeline" value={k.active} sub={aed(k.pipeline)} icon={Workflow} />
+        <Kpi label="Won" value={k.won} sub={aed(k.wonVal)} icon={Trophy} selected={only(['Won'])} onClick={() => pick(['Won'])} />
+        <Kpi label="Lost" value={k.lost} icon={XCircle} selected={only(['Lost'])} onClick={() => pick(['Lost'])} />
+        <Kpi label="In pipeline" value={k.active} sub={aed(k.pipeline)} icon={Workflow} selected={only(OPEN_STAGES)} onClick={() => pick(OPEN_STAGES)} />
         <Kpi label="Win rate" value={k.won + k.lost ? `${k.winRate}%` : '–'} sub={`${k.won} of ${k.won + k.lost} closed`} icon={Percent} tone={k.won + k.lost ? (k.winRate >= 50 ? 'good' : 'warning') : undefined} />
       </KpiGrid>
 

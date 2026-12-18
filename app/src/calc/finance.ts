@@ -82,15 +82,18 @@ export function rcOverview(invoices: Invoice[], f: Filters['rc']) {
 /* ── AR & Recovery ──────────────────────────────────────────────────── */
 export const AGING_BUCKETS = [
   { key: 'lt30', label: '< 30 days', test: (d: number) => d > 0 && d < 30 },
-  { key: 'gt30', label: '31–60 days', test: (d: number) => d > 30 && d <= 60 },
-  { key: 'gt60', label: '61–90 days', test: (d: number) => d > 60 && d <= 90 },
-  { key: 'gt90', label: '91–120 days', test: (d: number) => d > 90 && d <= 120 },
+  { key: 'b30', label: '31–60 days', test: (d: number) => d > 30 && d <= 60 },
+  { key: 'b60', label: '61–90 days', test: (d: number) => d > 60 && d <= 90 },
+  { key: 'b90', label: '91–120 days', test: (d: number) => d > 90 && d <= 120 },
   { key: 'gt120', label: '> 120 days', test: (d: number) => d > 120 },
 ]
 
 function agingMatch(d: number, v: string) {
   if (v === 'all') return true
   if (v === 'lt30') return d > 0 && d < 30
+  if (v === 'b30') return d > 30 && d <= 60
+  if (v === 'b60') return d > 60 && d <= 90
+  if (v === 'b90') return d > 90 && d <= 120
   if (v === 'gt30') return d > 30
   if (v === 'gt60') return d > 60
   if (v === 'gt90') return d > 90
@@ -186,14 +189,20 @@ export function latePayers(late: LatePayment[], f: Filters['late']) {
         recent: days.slice(-8),
       }
     })
+  // Trend cards/filter narrow the list; the counts on the cards stay for the whole set
+  const all = clients.length
+  const worsening = clients.filter((c) => c.trend === 'worse').length
+  const improving = clients.filter((c) => c.trend === 'better').length
+  if (f.trend !== 'all') clients.splice(0, clients.length, ...clients.filter((c) => c.trend === f.trend))
   if (f.sort === 'avgDays') clients.sort((a, b) => b.avg - a.avg)
   else if (f.sort === 'count') clients.sort((a, b) => b.count - a.count)
   else clients.sort((a, b) => b.max - a.max)
   return {
     clients,
     avgAll: clients.length ? Math.round(clients.reduce((s, c) => s + c.avg, 0) / clients.length) : 0,
-    worsening: clients.filter((c) => c.trend === 'worse').length,
-    improving: clients.filter((c) => c.trend === 'better').length,
+    all,
+    worsening,
+    improving,
   }
 }
 

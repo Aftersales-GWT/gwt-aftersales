@@ -81,7 +81,7 @@ export function ArRecovery() {
       <FilterBar onReset={reset}>
         <Field label="Group"><GroupChips value={f.group} onChange={(g) => set({ group: g })} counts={d.chipCounts} badgeTitle="Overdue invoices" /></Field>
         <Field label="Status"><Segmented value={f.status} onChange={(v) => set({ status: v })} options={[{ value: 'all', label: 'All' }, { value: 'Overdue', label: 'Overdue' }, { value: 'Not Due', label: 'Not due' }]} /></Field>
-        <Field label="Aging"><Select value={f.aging} onChange={(v) => set({ aging: v })} options={[{ value: 'all', label: 'Any age' }, { value: 'lt30', label: '< 30 days' }, { value: 'gt30', label: '> 30 days' }, { value: 'gt60', label: '> 60 days' }, { value: 'gt90', label: '> 90 days' }, { value: 'gt120', label: '> 120 days' }]} /></Field>
+        <Field label="Aging"><Select value={f.aging} onChange={(v) => set({ aging: v })} options={[{ value: 'all', label: 'Any age' }, { value: 'lt30', label: '< 30 days' }, { value: 'b30', label: '31–60 days' }, { value: 'b60', label: '61–90 days' }, { value: 'b90', label: '91–120 days' }, { value: 'gt30', label: '> 30 days' }, { value: 'gt60', label: '> 60 days' }, { value: 'gt90', label: '> 90 days' }, { value: 'gt120', label: '> 120 days' }]} /></Field>
         <Field label="Client grade"><Select value={f.grade} onChange={(v) => set({ grade: v })} options={[{ value: 'all', label: 'All grades' }, ...['A', 'B', 'C', 'D'].map((g) => ({ value: g, label: `Grade ${g}` }))]} /></Field>
         <Field label="Sort"><Select value={f.sort} onChange={(v) => set({ sort: v })} options={[{ value: 'outstanding', label: 'Outstanding' }, { value: 'days', label: 'Days overdue' }, { value: 'client', label: 'Client name' }]} /></Field>
         <Field label=" "><Toggle checked={f.notesOnly} onChange={(v) => set({ notesOnly: v })} label="With notes only" /></Field>
@@ -89,10 +89,10 @@ export function ArRecovery() {
 
       <KpiGrid>
         <Kpi label="Total invoiced" value={aed(k.totInv)} icon={FileCheck2} />
-        <Kpi label="Outstanding" value={aed(k.totOut)} icon={Wallet} />
-        <Kpi label="Overdue" value={aed(k.totOD)} icon={FileWarning} tone={k.totOD ? 'critical' : 'good'} sub={`${pct(k.totOD, k.totOut)} of outstanding`} />
-        <Kpi label="Not due" value={aed(k.totND)} icon={Hourglass} />
-        <Kpi label="Over 120 days" value={aed(k.tot120)} icon={AlarmClock} tone={k.tot120 ? 'critical' : 'good'} />
+        <Kpi label="Outstanding" value={aed(k.totOut)} icon={Wallet} sub="Show all" selected={f.status === 'all' && f.aging === 'all'} onClick={() => set({ status: 'all', aging: 'all' })} />
+        <Kpi label="Overdue" value={aed(k.totOD)} icon={FileWarning} tone={k.totOD ? 'critical' : 'good'} sub={`${pct(k.totOD, k.totOut)} of outstanding`} selected={f.status === 'Overdue'} onClick={() => set({ status: f.status === 'Overdue' ? 'all' : 'Overdue' })} />
+        <Kpi label="Not due" value={aed(k.totND)} icon={Hourglass} selected={f.status === 'Not Due'} onClick={() => set({ status: f.status === 'Not Due' ? 'all' : 'Not Due' })} />
+        <Kpi label="Over 120 days" value={aed(k.tot120)} icon={AlarmClock} tone={k.tot120 ? 'critical' : 'good'} selected={f.aging === 'gt120'} onClick={() => set({ aging: f.aging === 'gt120' ? 'all' : 'gt120' })} />
         <Kpi label="Clients" value={k.clientsCount} icon={Users} />
       </KpiGrid>
 
@@ -166,13 +166,14 @@ export function LatePayers() {
       <FilterBar onReset={reset}>
         <Field label="Group"><GroupChips value={f.group} onChange={(g) => set({ group: g })} /></Field>
         <Field label="Minimum late payments"><Segmented value={f.min} onChange={(v) => set({ min: v })} options={['1', '2', '3', '5'].map((n) => ({ value: n, label: `${n}+` }))} /></Field>
+        <Field label="Trend"><Segmented value={f.trend} onChange={(v) => set({ trend: v })} options={[{ value: 'all', label: 'All' }, { value: 'worse', label: 'Worsening' }, { value: 'better', label: 'Improving' }, { value: 'stable', label: 'Stable' }]} /></Field>
         <Field label="Sort"><Select value={f.sort} onChange={(v) => set({ sort: v })} options={[{ value: 'avgDays', label: 'Average days late' }, { value: 'maxDays', label: 'Worst delay' }, { value: 'count', label: 'Number of late payments' }]} /></Field>
       </FilterBar>
       <KpiGrid cols={4}>
-        <Kpi label="Late-paying clients" value={d.clients.length} icon={Users} />
+        <Kpi label="Late-paying clients" value={d.all} icon={Users} selected={f.trend === 'all'} onClick={() => set({ trend: 'all' })} />
         <Kpi label="Average days late" value={`${d.avgAll}d`} icon={Timer} />
-        <Kpi label="Getting worse" value={d.worsening} icon={ArrowUpRight} tone={d.worsening ? 'critical' : 'good'} sub="Recent payments later" />
-        <Kpi label="Improving" value={d.improving} icon={ArrowDownRight} tone="good" sub="Recent payments sooner" />
+        <Kpi label="Getting worse" value={d.worsening} icon={ArrowUpRight} tone={d.worsening ? 'critical' : 'good'} sub="Recent payments later" selected={f.trend === 'worse'} onClick={() => set({ trend: f.trend === 'worse' ? 'all' : 'worse' })} />
+        <Kpi label="Improving" value={d.improving} icon={ArrowDownRight} tone="good" sub="Recent payments sooner" selected={f.trend === 'better'} onClick={() => set({ trend: f.trend === 'better' ? 'all' : 'better' })} />
       </KpiGrid>
       <div className="grid gap-4">
         <Card title="Clients" pad={false}>
