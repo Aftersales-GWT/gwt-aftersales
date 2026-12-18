@@ -1,0 +1,197 @@
+import { CheckCircle2, ClipboardList, FileCheck2, FileClock, Hash, Layers, Trophy, XCircle } from 'lucide-react'
+import { Fragment, useMemo } from 'react'
+import { BarCard } from '../components/charts'
+import { Badge, Card, Empty, Expander, Field, FilterBar, GroupChips, GroupTag, Kpi, KpiGrid, Page, Segmented, Select, TableWrap, Toggle, monthOptions, useExpand, yearOptions } from '../components/ui'
+import { PIPELINE_STAGES, normStage, orderPipeline, salesGroupCounts, salesHistory, salesOverview } from '../calc/sales'
+import { MONTHS, groupColor } from '../lib/constants'
+import { aed, date, money, pct, plural } from '../lib/format'
+import { useSalesYears } from '../lib/hooks'
+import { useData } from '../store/data'
+import { usePageFilters } from '../store/filters'
+
+const groupSeries = (groups: readonly string[]) => groups.map((g) => ({ key: g, label: g, color: groupColor(g) }))
+
+export function SalesOverview() {
+  const { orders, invoices } = useData()
+  const [f, set, reset] = usePageFilters('salesOverview')
+  const years = useSalesYears()
+  const d = useMemo(() => salesOverview(orders, invoices, f), [orders, invoices, f])
+  const counts = useMemo(() => salesGroupCounts(orders, f), [orders, f])
+  const ex = useExpand()
+  const momData = d.momRows.map((r) => {
+    const [y, m] = r.key.split('-')
+    return { ...r, label: `${MONTHS[+m - 1]} ${y.slice(2)}` }
+  })
+  const series = groupSeries(d.groups)
+
+  return (
+    <Page title="Sales Overview" subtitle="Orders received by Sales Year; invoice plan and invoices raised by Invoice Plan Date">
+      <FilterBar onReset={reset}>
+        <Field label="Sales year"><Select value={f.year} onChange={(v) => set({ year: v })} options={yearOptions(years)} /></Field>
+        <Field label="Month"><Select value={f.month} onChange={(v) => set({ month: v, till: v === 'all' ? false : f.till })} options={monthOptions()} /></Field>
+        <Field label=" "><Toggle checked={f.till} disabled={f.month === 'all'} onChange={(v) => set({ till: v })} label="Up to this month" /></Field>
+        <Field label="Group"><GroupChips value={f.group} onChange={(g) => set({ group: g })} counts={counts} badgeTitle="Orders received" /></Field>
+      </FilterBar>
+
+      <KpiGrid cols={4}>
+        <Kpi label="Orders received" value={d.total.received} icon={Hash} sub={f.year === 'all' ? 'All years' : `Sales year ${f.year}`} />
+        <Kpi label="Order value (incl. tax)" value={aed(d.total.orderVal)} icon={ClipboardList} />
+        <Kpi label="Invoice plan" value={aed(d.total.invPlan)} icon={FileClock} sub={`Avg ${aed(d.total.invPlan / 12)} / month`} />
+        <Kpi label="Invoices raised" value={aed(d.total.invRaised)} icon={FileCheck2} sub={`${pct(d.total.invRaised, d.total.invPlan)} of plan`} tone={d.total.invPlan && d.total.invRaised / d.total.invPlan >= 0.8 ? 'good' : 'warning'} />
+      </KpiGrid>
+
+      <div className="grid gap-4 xl:grid-cols-5">
+        <BarCard className="xl:col-span-3" title="Order value by month" subtitle="By order Start Date, stacked by group" data={momData} xKey="label" xLabel="Month" series={series} stacked fmt={aed} />
+        <BarCard className="xl:col-span-2" title="Order value by sales year" subtitle="Last five sales years" data={d.yoyRows} xKey="key" xLabel="Year" series={series} stacked fmt={aed} />
+      </div>
+
+      <Card title="By group" subtitle="Click a group to see its clients" pad={false}
+        right={<button className="text-xs font-medium text-brand-600 hover:underline" onClick={() => ex.setAll(d.table.map((t) => t.group))}>Expand all</button>}>
+        <TableWrap>
+          <table className="tbl">
+            <thead><tr><th>Group / client</th><th className="r">Orders</th><th className="r">Order value</th><th className="r">Invoice plan</th><th className="r">Avg / month</th><th className="r">Invoices raised</th><th className="r">Raised vs plan</th></tr></thead>
+            <tbody>
+              {d.table.map((g) => (
+                <Fragment key={g.group}>
+                  <tr className="bg-slate-50/60">
+                    <td><Expander open={ex.has(g.group)} onClick={() => ex.toggle(g.group)}><GroupTag group={g.group} /></Expander></td>
+                    <td className="r font-semibold">{g.received}</td>
+                    <td className="r font-semibold">{money(g.orderVal)}</td>
+                    <td className="r">{money(g.invPlan)}</td>
+                    <td className="r text-ink-3">{money(g.avgMonthly)}</td>
+                    <td className="r">{money(g.invRaised)}</td>
+                    <td className="r">{pct(g.invRaised, g.invPlan)}</td>
+                  </tr>
+                  {ex.has(g.group) && (g.clients.length ? g.clients.map((c) => (
+                    <tr key={c.client}>
+                      <td className="pl-12 text-ink-2">{c.client || '—'}</td>
+                      <td className="r text-ink-2">{c.count}</td>
+                      <td className="r text-ink-2">{money(c.value)}</td>
+                      <td colSpan={4} />
+                    </tr>
+                  )) : <tr><td colSpan={7} className="pl-12 text-xs text-ink-3">No orders received in this period</td></tr>)}
+                </Fragment>
+              ))}
+            </tbody>
+            <tfoot><tr><td>Total</td><td className="r">{d.total.received}</td><td className="r">{money(d.total.orderVal)}</td><td className="r">{money(d.total.invPlan)}</td><td className="r">{money(d.total.invPlan / 12)}</td><td className="r">{money(d.total.invRaised)}</td><td className="r">{pct(d.total.invRaised, d.total.invPlan)}</td></tr></tfoot>
+          </table>
+        </TableWrap>
+      </Card>
+    </Page>
+  )
+}
+
+/* ── Sales history ──────────────────────────────────────────────────── */
+export function SalesHistory() {
+  const { orders, invoices } = useData()
+  const [f, set] = usePageFilters('salesHistory')
+  const d = useMemo(() => salesHistory(orders, invoices, f.group), [orders, invoices, f.group])
+  const ex = useExpand()
+  const chart = d.years.map((y, i) => {
+    const row: Record<string, string | number> = { year: String(y) }
+    d.rows.forEach((r) => (row[r.group] = r.years[i].value))
+    return row
+  })
+  return (
+    <Page title="Sales History" subtitle={`Sales years ${d.years.join(', ') || '—'} · order value by Sales Year, invoiced by Invoice Plan Date`}>
+      <FilterBar><Field label="Group"><GroupChips value={f.group} onChange={(g) => set({ group: g })} /></Field></FilterBar>
+      <KpiGrid cols={3}>
+        {d.totals.map((t) => <Kpi key={t.year} label={`Sales year ${t.year}`} value={aed(t.value)} sub={`${plural(t.count, 'order')} · invoiced ${aed(t.invoiced)}`} icon={Layers} />)}
+      </KpiGrid>
+      <BarCard title="Order value by year" subtitle="Stacked by group" data={chart} xKey="year" xLabel="Year" series={groupSeries(d.rows.map((r) => r.group))} stacked fmt={aed} height={240} />
+      <Card title="By group and client" pad={false}>
+        <TableWrap>
+          <table className="tbl">
+            <thead>
+              <tr><th rowSpan={2}>Group / client</th>{d.years.map((y) => <th key={y} colSpan={3} className="text-center! border-l border-line">{y}</th>)}</tr>
+              <tr>{d.years.map((y) => <Fragment key={y}><th className="r border-l border-line">Orders</th><th className="r">Value</th><th className="r">Invoiced</th></Fragment>)}</tr>
+            </thead>
+            <tbody>
+              {d.rows.map((g) => (
+                <Fragment key={g.group}>
+                  <tr className="bg-slate-50/60">
+                    <td><Expander open={ex.has(g.group)} onClick={() => ex.toggle(g.group)}><GroupTag group={g.group} /></Expander></td>
+                    {g.years.map((c, i) => <Fragment key={i}><td className="r border-l border-slate-100 font-semibold">{c.count || '–'}</td><td className="r font-semibold">{aed(c.value)}</td><td className="r">{aed(c.invoiced)}</td></Fragment>)}
+                  </tr>
+                  {ex.has(g.group) && g.clients.map((c) => (
+                    <tr key={c.client}>
+                      <td className="max-w-72 truncate pl-12 text-ink-2" title={c.client}>{c.client || '—'}</td>
+                      {c.years.map((y, i) => <Fragment key={i}><td className="r border-l border-slate-100 text-ink-2">{y.count || '–'}</td><td className="r text-ink-2">{aed(y.value)}</td><td className="r text-ink-3">{aed(y.invoiced)}</td></Fragment>)}
+                    </tr>
+                  ))}
+                </Fragment>
+              ))}
+            </tbody>
+            <tfoot><tr><td>Total</td>{d.totals.map((t) => <Fragment key={t.year}><td className="r">{t.count}</td><td className="r">{aed(t.value)}</td><td className="r">{aed(t.invoiced)}</td></Fragment>)}</tr></tfoot>
+          </table>
+        </TableWrap>
+      </Card>
+    </Page>
+  )
+}
+
+/* ── Order pipeline ─────────────────────────────────────────────────── */
+const STAGE_META: Record<string, { icon: typeof Trophy; tone: 'info' | 'warning' | 'good' | 'critical' }> = {
+  'Under Proposal': { icon: FileClock, tone: 'info' },
+  'Client Review': { icon: ClipboardList, tone: 'warning' },
+  Won: { icon: Trophy, tone: 'good' },
+  Lost: { icon: XCircle, tone: 'critical' },
+}
+
+export function OrderPipeline() {
+  const leads = useData((s) => s.leads)
+  const [f, set] = usePageFilters('pipeline')
+  const d = useMemo(() => orderPipeline(leads, f.stage), [leads, f.stage])
+  const ex = useExpand()
+  const closed = d.byStage.Won.count + d.byStage.Lost.count
+  return (
+    <Page title="Order Pipeline" subtitle="Leads with a proposal out — site-visit leads join once their proposal is sent">
+      <KpiGrid cols={5}>
+        {PIPELINE_STAGES.map((s) => {
+          const m = STAGE_META[s]
+          return <Kpi key={s} label={s} value={d.byStage[s].count} sub={aed(d.byStage[s].value)} icon={m.icon} />
+        })}
+        <Kpi label="Win rate" value={closed ? `${Math.round((d.byStage.Won.count / closed) * 100)}%` : '–'} sub={`${d.byStage.Won.count} of ${closed} closed`} icon={CheckCircle2} />
+      </KpiGrid>
+      <FilterBar>
+        <Field label="Stage">
+          <Segmented value={f.stage} onChange={(v) => set({ stage: v })} options={[{ value: 'all', label: 'All' }, ...PIPELINE_STAGES.map((s) => ({ value: s, label: `${s} (${d.byStage[s].count})` }))]} />
+        </Field>
+      </FilterBar>
+      <Card title={`${plural(d.rows.length, 'item')} · ${aed(d.total)}`} pad={false}
+        right={<button className="text-xs font-medium text-brand-600 hover:underline" onClick={() => ex.setAll(d.clients.map((c) => c.client))}>Expand all</button>}>
+        {d.clients.length ? (
+          <TableWrap max={640}>
+            <table className="tbl">
+              <thead><tr><th>Client / job #</th><th>Date</th><th>Scope of work</th><th>Group</th><th className="r">Amount</th><th>Stage</th></tr></thead>
+              <tbody>
+                {d.clients.map((c) => (
+                  <Fragment key={c.client}>
+                    <tr className="bg-slate-50/60">
+                      <td colSpan={4}><Expander open={ex.has(c.client)} onClick={() => ex.toggle(c.client)}><span className="font-medium">{c.client || '—'}</span><span className="text-xs text-ink-3">({c.jobs.length})</span></Expander></td>
+                      <td className="r font-semibold">{aed(c.total)}</td><td />
+                    </tr>
+                    {ex.has(c.client) && c.jobs.map((j, i) => {
+                      const st = normStage(j.status)
+                      return (
+                        <tr key={i}>
+                          <td className="pl-12 text-ink-2">{j.jobNum || '—'}</td>
+                          <td className="whitespace-nowrap text-ink-2">{date(j.date)}</td>
+                          <td className="max-w-md text-ink-2">{j.scope || '—'}</td>
+                          <td>{j.group ? <GroupTag group={j.group} /> : <span className="text-ink-4">—</span>}</td>
+                          <td className="r">{aed(j.amount)}</td>
+                          <td><Badge tone={STAGE_META[st].tone}>{st}</Badge></td>
+                        </tr>
+                      )
+                    })}
+                  </Fragment>
+                ))}
+              </tbody>
+            </table>
+          </TableWrap>
+        ) : <Empty title="No pipeline items match this filter" />}
+      </Card>
+    </Page>
+  )
+}
+

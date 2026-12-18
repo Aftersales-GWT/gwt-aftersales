@@ -1,0 +1,128 @@
+import clsx from 'clsx'
+import { CalendarCheck, CalendarDays, FileText, LayoutGrid, List, Percent, Send, Trophy, Workflow, XCircle } from 'lucide-react'
+import { useMemo } from 'react'
+import { Badge, Card, Empty, Field, FilterBar, Kpi, KpiGrid, Page, Segmented, Select, TableWrap, monthOptions } from '../components/ui'
+import { TRACKER_PERIODS, effStage, fieldTracker, overdueFlag } from '../calc/misc'
+import { aed, plural, shortDate } from '../lib/format'
+import type { Lead } from '../lib/types'
+import { useData } from '../store/data'
+import { usePageFilters } from '../store/filters'
+
+/** Stage colours: categorical slots in fixed order (Won / Lost use the reserved status colours). */
+const STAGE_COLOR: Record<string, string> = {
+  'Site Visit Planned': '#257de0',
+  'Visit Completed': '#00b894',
+  'Report Submitted': '#6a4ce2',
+  'Under Proposal': '#f2a600',
+  'Quote Submitted': '#f47230',
+  'Client Review': '#ee7fac',
+  Won: '#0aac23',
+  Lost: '#dc3c3d',
+}
+
+function Flag({ r }: { r: Lead }) {
+  const o = overdueFlag(r)
+  return o ? <Badge tone={o.urgent ? 'critical' : 'warning'}>{o.text}</Badge> : null
+}
+
+export function FieldTracker() {
+  const leads = useData((s) => s.leads)
+  const [f, set, reset] = usePageFilters('tracker')
+  const d = useMemo(() => fieldTracker(leads, f), [leads, f])
+  const k = d.kpi
+  const toggleStage = (s: string) => set({ stages: f.stages.includes(s) ? f.stages.filter((x) => x !== s) : [...f.stages, s] })
+
+  return (
+    <Page title="Field Tracker" subtitle="Site-visit leads through visit → report → proposal → order. Client-call leads go straight to Order Pipeline.">
+      <FilterBar onReset={reset}>
+        <Field label="Period"><Segmented value={f.period} onChange={(v) => set({ period: v })} options={TRACKER_PERIODS.map((p) => ({ value: p.k, label: p.l }))} /></Field>
+        <Field label="Month"><Select value={f.month} onChange={(v) => set({ month: v })} options={monthOptions()} /></Field>
+        <Field label="View"><Segmented value={f.view} onChange={(v) => set({ view: v })} options={[{ value: 'list', label: <span className="inline-flex items-center gap-1"><List className="size-3.5" />List</span> }, { value: 'kanban', label: <span className="inline-flex items-center gap-1"><LayoutGrid className="size-3.5" />Board</span> }]} /></Field>
+      </FilterBar>
+
+      <KpiGrid cols={8}>
+        <Kpi label="Visits planned" value={k.svPlanned} icon={CalendarDays} />
+        <Kpi label="Visits done" value={k.svCompleted} icon={CalendarCheck} />
+        <Kpi label="Reports out" value={k.reportOut} icon={FileText} />
+        <Kpi label="Proposals sent" value={k.proposals} icon={Send} />
+        <Kpi label="Won" value={k.won} sub={aed(k.wonVal)} icon={Trophy} />
+        <Kpi label="Lost" value={k.lost} icon={XCircle} />
+        <Kpi label="In pipeline" value={k.active} sub={aed(k.pipeline)} icon={Workflow} />
+        <Kpi label="Win rate" value={k.won + k.lost ? `${k.winRate}%` : '–'} sub={`${k.won} of ${k.won + k.lost} closed`} icon={Percent} tone={k.won + k.lost ? (k.winRate >= 50 ? 'good' : 'warning') : undefined} />
+      </KpiGrid>
+
+      <div className="no-print flex flex-wrap items-center gap-1.5">
+        <span className="mr-1 text-[10.5px] font-semibold tracking-wide text-ink-3 uppercase">Stages</span>
+        {d.stages.map((s) => {
+          const on = f.stages.includes(s.key)
+          return (
+            <button key={s.key} onClick={() => toggleStage(s.key)} className={clsx('inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium', on ? 'border-navy-900 bg-navy-900 text-white' : 'border-slate-300 bg-white text-ink-2 hover:border-slate-400')}>
+              <span className="size-2 rounded-full" style={{ background: STAGE_COLOR[s.key] }} />{s.label}
+              <span className={clsx('num rounded-full px-1.5 text-[11px]', on ? 'bg-white/20' : 'bg-slate-100')}>{d.stageCounts[s.key]}</span>
+            </button>
+          )
+        })}
+        {f.stages.length > 0 && <button onClick={() => set({ stages: [] })} className="ml-1 text-xs font-medium text-brand-600 hover:underline">Clear</button>}
+      </div>
+
+      {f.view === 'kanban' ? (
+        <div className="scroll-thin flex gap-3 overflow-x-auto pb-2">
+          {d.stages.filter((s) => !f.stages.length || f.stages.includes(s.key)).map((s) => (
+            <div key={s.key} className="w-72 shrink-0 rounded-xl bg-slate-100/80 p-2">
+              <div className="flex items-center justify-between px-1.5 py-1.5">
+                <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold"><span className="size-2.5 rounded-full" style={{ background: STAGE_COLOR[s.key] }} />{s.label}</span>
+                <span className="text-xs text-ink-3">{s.rows.length} · {aed(s.value)}</span>
+              </div>
+              <div className="scroll-thin max-h-[560px] space-y-2 overflow-y-auto p-0.5">
+                {s.rows.map((r, i) => (
+                  <div key={i} className="rounded-lg border border-slate-200 bg-white p-3 shadow-xs">
+                    <div className="text-[13px] font-medium">{r.client || '—'}</div>
+                    <div className="mt-0.5 text-xs text-ink-3">{r.jobNum || '—'}</div>
+                    {r.scope && <div className="mt-1.5 line-clamp-2 text-xs text-ink-2">{r.scope}</div>}
+                    <div className="mt-2 flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold">{aed(r.amount)}</span>
+                      <Flag r={r} />
+                    </div>
+                  </div>
+                ))}
+                {!s.rows.length && <div className="py-6 text-center text-xs text-ink-4">Empty</div>}
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <Card title={`${plural(d.rows.length, 'lead')} · ${aed(d.total)}`} pad={false}>
+          {d.rows.length ? (
+            <TableWrap max={720}>
+              <table className="tbl">
+                <thead><tr><th>Client</th><th>Job #</th><th>Scope</th><th>Visit planned</th><th>Visit done</th><th>Proposal</th><th className="r">Amount</th><th>Remarks / flag</th></tr></thead>
+                <tbody>
+                  {[...d.stages.map((s) => ({ key: s.key, label: s.label, rows: s.rows, value: s.value })), { key: 'other', label: 'Other status', rows: d.other, value: d.other.reduce((a, r) => a + r.amount, 0) }]
+                    .filter((s) => s.rows.length)
+                    .map((s) => [
+                      <tr key={s.key} className="bg-slate-50/80">
+                        <td colSpan={6}><span className="inline-flex items-center gap-2 font-semibold"><span className="size-2.5 rounded-full" style={{ background: STAGE_COLOR[s.key] ?? '#94a3b8' }} />{s.label}<span className="text-xs font-normal text-ink-3">({s.rows.length})</span></span></td>
+                        <td className="r font-semibold">{aed(s.value)}</td><td />
+                      </tr>,
+                      ...s.rows.map((r, i) => (
+                        <tr key={`${s.key}-${i}`}>
+                          <td className="max-w-56 truncate pl-8 font-medium" title={r.client}>{r.client || '—'}</td>
+                          <td className="text-ink-3">{r.jobNum || '—'}</td>
+                          <td className="max-w-xs truncate text-ink-2" title={r.scope}>{r.scope || '—'}</td>
+                          <td className="whitespace-nowrap text-ink-2">{shortDate(r.svPlanned)}</td>
+                          <td className="whitespace-nowrap text-ink-2">{shortDate(r.svCompleted)}</td>
+                          <td className="whitespace-nowrap text-ink-2">{shortDate(r.proposalDate)}</td>
+                          <td className="r">{aed(r.amount)}</td>
+                          <td className="max-w-xs"><div className="flex flex-col items-start gap-1"><Flag r={r} />{r.remarks && <span className="text-xs text-ink-3">{r.remarks}</span>}{s.key === 'other' && <span className="text-xs text-ink-4">{effStage(r) || 'No status'}</span>}</div></td>
+                        </tr>
+                      )),
+                    ])}
+                </tbody>
+              </table>
+            </TableWrap>
+          ) : <Empty title="No leads for this period" hint="Try All time or clear the stage filter." />}
+        </Card>
+      )}
+    </Page>
+  )
+}

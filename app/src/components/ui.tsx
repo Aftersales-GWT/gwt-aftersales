@@ -1,0 +1,270 @@
+import clsx from 'clsx'
+import { AlertOctagon, AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, Clock, Inbox, RotateCcw, type LucideIcon } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { GROUPS, MONTHS, groupColor } from '../lib/constants'
+
+/* ── Layout ─────────────────────────────────────────────────────────── */
+export function Page({ title, subtitle, actions, children }: { title: string; subtitle?: ReactNode; actions?: ReactNode; children: ReactNode }) {
+  return (
+    <div className="mx-auto w-full max-w-[1600px] space-y-5 px-4 py-5 md:px-6 lg:px-8">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-[22px] font-semibold tracking-tight text-ink">{title}</h1>
+          {subtitle && <p className="mt-0.5 text-sm text-ink-3">{subtitle}</p>}
+        </div>
+        {actions && <div className="no-print flex flex-wrap items-center gap-2">{actions}</div>}
+      </div>
+      {children}
+    </div>
+  )
+}
+
+export function Card({ title, subtitle, right, children, className, pad = true }: { title?: ReactNode; subtitle?: ReactNode; right?: ReactNode; children: ReactNode; className?: string; pad?: boolean }) {
+  return (
+    <section className={clsx('card rounded-xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)]', className)}>
+      {(title || right) && (
+        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
+          <div className="min-w-0">
+            {title && <h2 className="text-[14px] font-semibold text-ink">{title}</h2>}
+            {subtitle && <p className="text-xs text-ink-3">{subtitle}</p>}
+          </div>
+          {right && <div className="flex items-center gap-2">{right}</div>}
+        </header>
+      )}
+      <div className={clsx(pad && 'p-4')}>{children}</div>
+    </section>
+  )
+}
+
+/* ── KPIs ───────────────────────────────────────────────────────────── */
+export function KpiGrid({ children, cols = 6 }: { children: ReactNode; cols?: number }) {
+  const c = { 3: 'lg:grid-cols-3', 4: 'lg:grid-cols-4', 5: 'lg:grid-cols-5', 6: 'lg:grid-cols-6', 8: 'lg:grid-cols-4 xl:grid-cols-8' }[cols] ?? 'lg:grid-cols-6'
+  return <div className={clsx('grid grid-cols-2 gap-3 md:grid-cols-3', c)}>{children}</div>
+}
+
+export function Kpi({ label, value, sub, icon: Icon, tone, accent }: { label: string; value: ReactNode; sub?: ReactNode; icon?: LucideIcon; tone?: Tone; accent?: string }) {
+  return (
+    <div className="card relative overflow-hidden rounded-xl border border-slate-200/80 bg-white px-4 py-3.5 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+      {accent && <span className="absolute inset-y-0 left-0 w-1" style={{ background: accent }} />}
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11px] font-semibold tracking-wide text-ink-3 uppercase">{label}</span>
+        {Icon && <Icon className="size-4 text-ink-4" strokeWidth={2} />}
+      </div>
+      <div className="mt-1.5 text-[22px] leading-tight font-semibold tracking-tight text-ink">{value}</div>
+      {sub && <div className="mt-1 flex items-center gap-1.5 text-xs text-ink-3">{tone && <StatusDot tone={tone} />}{sub}</div>}
+    </div>
+  )
+}
+
+/* ── Status (reserved colours, always icon + label) ─────────────────── */
+export type Tone = 'good' | 'warning' | 'serious' | 'critical' | 'neutral' | 'info'
+const TONE: Record<Tone, { cls: string; icon: LucideIcon | null; dot: string }> = {
+  good: { cls: 'bg-green-50 text-green-800 ring-green-600/20', icon: CheckCircle2, dot: '#0aac23' },
+  warning: { cls: 'bg-amber-50 text-amber-800 ring-amber-500/25', icon: Clock, dot: '#fbb315' },
+  serious: { cls: 'bg-orange-50 text-orange-800 ring-orange-500/25', icon: AlertTriangle, dot: '#f18a59' },
+  critical: { cls: 'bg-red-50 text-red-800 ring-red-600/20', icon: AlertOctagon, dot: '#dc3c3d' },
+  neutral: { cls: 'bg-slate-100 text-slate-700 ring-slate-500/15', icon: null, dot: '#94a3b8' },
+  info: { cls: 'bg-sky-50 text-sky-800 ring-sky-600/20', icon: null, dot: '#257de0' },
+}
+export function Badge({ tone = 'neutral', children, icon = true }: { tone?: Tone; children: ReactNode; icon?: boolean }) {
+  const t = TONE[tone]
+  const I = icon ? t.icon : null
+  return (
+    <span className={clsx('inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap ring-1 ring-inset', t.cls)}>
+      {I && <I className="size-3" strokeWidth={2.5} />}
+      {children}
+    </span>
+  )
+}
+export function StatusDot({ tone }: { tone: Tone }) {
+  return <span className="inline-block size-2 shrink-0 rounded-full" style={{ background: TONE[tone].dot }} />
+}
+
+export function GroupTag({ group }: { group: string }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap text-ink-2">
+      <span className="size-2 rounded-sm" style={{ background: groupColor(group) }} />
+      {group || '—'}
+    </span>
+  )
+}
+
+/* ── Filters ────────────────────────────────────────────────────────── */
+export function FilterBar({ children, onReset }: { children: ReactNode; onReset?: () => void }) {
+  return (
+    <div className="no-print flex flex-wrap items-end gap-x-4 gap-y-3 rounded-xl border border-slate-200/80 bg-white px-4 py-3 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+      {children}
+      {onReset && (
+        <button onClick={onReset} className="ml-auto inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium text-ink-3 hover:bg-slate-100 hover:text-ink">
+          <RotateCcw className="size-3.5" /> Reset
+        </button>
+      )}
+    </div>
+  )
+}
+
+export function Field({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <label className="flex flex-col gap-1">
+      <span className="text-[10.5px] font-semibold tracking-wide text-ink-3 uppercase">{label}</span>
+      {children}
+    </label>
+  )
+}
+
+export interface Opt { value: string; label: string }
+export function Select({ value, onChange, options, className }: { value: string; onChange: (v: string) => void; options: Opt[]; className?: string }) {
+  return (
+    <div className="relative">
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className={clsx('h-8 appearance-none rounded-lg border border-slate-300 bg-white pr-8 pl-2.5 text-[13px] text-ink shadow-xs outline-none hover:border-slate-400 focus:border-brand focus:ring-2 focus:ring-brand/20', className)}
+      >
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>{o.label}</option>
+        ))}
+      </select>
+      <ChevronDown className="pointer-events-none absolute top-2 right-2 size-4 text-ink-4" />
+    </div>
+  )
+}
+
+export function Segmented<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { value: T; label: ReactNode }[] }) {
+  return (
+    <div className="inline-flex h-8 items-center rounded-lg bg-slate-100 p-0.5">
+      {options.map((o) => (
+        <button
+          key={o.value}
+          onClick={() => onChange(o.value)}
+          className={clsx(
+            'h-7 rounded-md px-2.5 text-[12.5px] font-medium whitespace-nowrap transition-colors',
+            value === o.value ? 'bg-white text-ink shadow-sm ring-1 ring-slate-200' : 'text-ink-3 hover:text-ink',
+          )}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+export function Toggle({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className={clsx('inline-flex h-8 items-center gap-2 text-[12.5px] font-medium', disabled ? 'cursor-not-allowed text-ink-4' : 'text-ink-2')}
+      title={disabled ? 'Pick a month first' : undefined}
+    >
+      <span className={clsx('relative h-4.5 w-8 rounded-full transition-colors', checked && !disabled ? 'bg-brand' : 'bg-slate-300')}>
+        <span className={clsx('absolute top-0.5 size-3.5 rounded-full bg-white shadow transition-all', checked && !disabled ? 'left-4' : 'left-0.5')} />
+      </span>
+      {label}
+    </button>
+  )
+}
+
+/** Group chips with an optional count badge per group. */
+export function GroupChips({ value, onChange, counts, groups = [...GROUPS], allLabel = 'All groups', badgeTitle }: { value: string; onChange: (g: string) => void; counts?: Record<string, number>; groups?: string[]; allLabel?: string; badgeTitle?: string }) {
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {['all', ...groups].map((g) => {
+        const on = value === g
+        const n = g === 'all' ? undefined : counts?.[g]
+        return (
+          <button
+            key={g}
+            onClick={() => onChange(g)}
+            className={clsx(
+              'inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[12.5px] font-medium transition-colors',
+              on ? 'border-navy-900 bg-navy-900 text-white' : 'border-slate-300 bg-white text-ink-2 hover:border-slate-400',
+            )}
+          >
+            {g !== 'all' && <span className="size-2 rounded-full" style={{ background: groupColor(g) }} />}
+            {g === 'all' ? allLabel : g}
+            {n !== undefined && (
+              <span title={badgeTitle} className={clsx('num rounded-full px-1.5 text-[11px] font-semibold', on ? 'bg-white/20' : 'bg-slate-100 text-ink-2')}>{n}</span>
+            )}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+export const monthOptions = (all = 'All months'): Opt[] => [{ value: 'all', label: all }, ...MONTHS.map((m, i) => ({ value: String(i + 1), label: m }))]
+export const yearOptions = (years: (string | number)[], all = 'All years'): Opt[] => [{ value: 'all', label: all }, ...years.map((y) => ({ value: String(y), label: String(y) }))]
+export const groupOptions = (all = 'All groups'): Opt[] => [{ value: 'all', label: all }, ...GROUPS.map((g) => ({ value: g, label: g }))]
+
+/* ── Misc ───────────────────────────────────────────────────────────── */
+export function Empty({ title = 'Nothing to show', hint }: { title?: string; hint?: string }) {
+  return (
+    <div className="flex flex-col items-center justify-center gap-2 py-12 text-center">
+      <Inbox className="size-8 text-slate-300" />
+      <div className="text-sm font-medium text-ink-2">{title}</div>
+      {hint && <div className="max-w-sm text-xs text-ink-3">{hint}</div>}
+    </div>
+  )
+}
+
+export function Button({ children, onClick, variant = 'secondary', icon: Icon, disabled, title }: { children?: ReactNode; onClick?: () => void; variant?: 'primary' | 'secondary' | 'ghost'; icon?: LucideIcon; disabled?: boolean; title?: string }) {
+  return (
+    <button
+      onClick={onClick}
+      disabled={disabled}
+      title={title}
+      className={clsx(
+        'inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[13px] font-medium whitespace-nowrap transition-colors disabled:opacity-50',
+        variant === 'primary' && 'bg-navy-900 text-white hover:bg-navy-800',
+        variant === 'secondary' && 'border border-slate-300 bg-white text-ink-2 shadow-xs hover:bg-slate-50',
+        variant === 'ghost' && 'text-ink-2 hover:bg-slate-100',
+      )}
+    >
+      {Icon && <Icon className="size-4" />}
+      {children}
+    </button>
+  )
+}
+
+/** Expandable row trigger for tree tables. */
+export function Expander({ open, onClick, children, depth = 0 }: { open: boolean; onClick: () => void; children: ReactNode; depth?: number }) {
+  return (
+    <button onClick={onClick} className="flex min-w-0 items-center gap-1.5 text-left" style={{ paddingLeft: depth * 20 }}>
+      {open ? <ChevronDown className="size-4 shrink-0 text-ink-4" /> : <ChevronRight className="size-4 shrink-0 text-ink-4" />}
+      {children}
+    </button>
+  )
+}
+
+export function useExpand(initial: string[] = []) {
+  const [open, setOpen] = useState<Set<string>>(new Set(initial))
+  return {
+    has: (k: string) => open.has(k),
+    toggle: (k: string) => setOpen((s) => { const n = new Set(s); n.has(k) ? n.delete(k) : n.add(k); return n }),
+    setAll: (keys: string[]) => setOpen(new Set(keys)),
+    clear: () => setOpen(new Set()),
+  }
+}
+
+export function TableWrap({ children, max }: { children: ReactNode; max?: number }) {
+  return <div className="scroll-thin overflow-auto" style={max ? { maxHeight: max } : undefined}>{children}</div>
+}
+
+export function Progress({ value, tone }: { value: number; tone?: Tone }) {
+  const v = Math.max(0, Math.min(100, value))
+  const color = tone ? TONE[tone].dot : '#257de0'
+  return (
+    <div className="flex items-center gap-2">
+      <div className="h-1.5 w-16 overflow-hidden rounded-full bg-slate-200">
+        <div className="h-full rounded-full" style={{ width: `${v}%`, background: color }} />
+      </div>
+      <span className="num text-xs text-ink-2">{Math.round(value)}%</span>
+    </div>
+  )
+}
+
+export function Note({ children }: { children: ReactNode }) {
+  return <p className="text-xs text-ink-3">{children}</p>
+}

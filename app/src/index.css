@@ -1,0 +1,98 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/inter';
+
+@theme {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, 'Segoe UI', sans-serif;
+
+  --color-ink: #191919;
+  --color-ink-2: #4b5563;
+  --color-ink-3: #666666;
+  --color-ink-4: #9ca3af;
+  --color-line: #e7e7e7;
+  --color-line-2: #c2c2c2;
+  --color-canvas: #f4f6f9;
+
+  --color-navy-950: #071a30;
+  --color-navy-900: #0b2545;
+  --color-navy-800: #12345e;
+  --color-navy-700: #1b4777;
+  --color-brand: #008dc4;
+  --color-brand-600: #0072a3;
+  --color-brand-50: #e6f4fa;
+
+  --color-good: #0aac23;
+  --color-warning: #fbb315;
+  --color-serious: #f18a59;
+  --color-critical: #dc3c3d;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+body {
+  @apply bg-canvas font-sans text-ink antialiased;
+  font-feature-settings: 'cv11', 'ss01';
+}
+
+/* Tabular figures only where numbers line up in columns */
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.scroll-thin::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.scroll-thin::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 8px;
+}
+.scroll-thin::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* Data tables */
+.tbl {
+  @apply w-full border-collapse text-[13px];
+}
+.tbl thead th {
+  @apply sticky top-0 z-10 border-b border-line bg-slate-50 px-3 py-2.5 text-left text-[11px] font-semibold tracking-wide text-ink-3 uppercase;
+}
+.tbl tbody td {
+  @apply border-b border-slate-100 px-3 py-2.5 align-middle;
+}
+.tbl tbody tr:hover > td {
+  @apply bg-slate-50/70;
+}
+.tbl tfoot td {
+  @apply border-t-2 border-slate-200 bg-slate-50 px-3 py-2.5 font-semibold;
+}
+.tbl .r {
+  @apply text-right;
+  font-variant-numeric: tabular-nums;
+}
+
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 10mm;
+  }
+  body {
+    background: white;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-full {
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    height: auto !important;
+  }
+  .card {
+    break-inside: avoid;
+    box-shadow: none !important;
+  }
+}

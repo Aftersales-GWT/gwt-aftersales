@@ -1,0 +1,362 @@
+import clsx from 'clsx'
+import { CalendarClock, Coins, FileCheck2, FileClock, FileWarning, Hash, HandCoins, Wallet } from 'lucide-react'
+import { Fragment, useMemo, type ReactNode } from 'react'
+import { Badge, Card, Empty, Expander, Field, FilterBar, GroupTag, Kpi, KpiGrid, Page, Segmented, Select, TableWrap, Toggle, groupOptions, monthOptions, useExpand, yearOptions, type Opt, type Tone } from '../components/ui'
+import {
+  cashInflow, contractValue, groupTree, invState, invTrackDate, invoiceTracking, paymentTracking, renewals, splitTill, type InvState,
+} from '../calc/action'
+import { GROUPS } from '../lib/constants'
+import { daysUntil } from '../lib/dates'
+import { aed, compact, date, plural } from '../lib/format'
+import { useContractYears, useInvoiceYears } from '../lib/hooks'
+import type { Invoice, Order } from '../lib/types'
+import { useData } from '../store/data'
+import { usePageFilters, type TrackFilter } from '../store/filters'
+
+const RANGES: Opt[] = [
+  { value: 'all', label: 'Any time' },
+  { value: 'overdue', label: 'Overdue' },
+  { value: '30', label: 'Next 30 days' },
+  { value: '90', label: 'Next 90 days' },
+  { value: '180', label: 'Next 180 days' },
+  { value: '365', label: 'Next 12 months' },
+]
+
+/** Year/Month and Range both narrow by date, so picking one clears the other. */
+function TrackFilters({ f, set, reset, years, groups, statusLabels, rangeLabel }: { f: TrackFilter; set: (p: Partial<TrackFilter>) => void; reset: () => void; years: number[]; groups: Opt[]; statusLabels: [string, string]; rangeLabel: string }) {
+  return (
+    <FilterBar onReset={reset}>
+      <Field label="Status">
+        <Segmented value={f.status} onChange={(v) => set({ status: v })} options={[{ value: 'open', label: statusLabels[0] }, { value: 'closed', label: statusLabels[1] }, { value: 'all', label: 'All' }]} />
+      </Field>
+      <Field label="Year"><Select value={f.year} onChange={(v) => set({ year: v, ...(v !== 'all' && { range: 'all' }) })} options={yearOptions(years)} /></Field>
+      <Field label="Month"><Select value={f.month} onChange={(v) => set({ month: v, ...(v !== 'all' ? { range: 'all' } : { till: false }) })} options={monthOptions()} /></Field>
+      <Field label=" "><Toggle checked={f.till} disabled={f.month === 'all'} onChange={(v) => set({ till: v })} label="Till month" /></Field>
+      <Field label={rangeLabel}><Select value={f.range} onChange={(v) => set({ range: v as TrackFilter['range'], ...(v !== 'all' && { year: 'all', month: 'all', till: false }) })} options={RANGES} /></Field>
+      <Field label="Group"><Select value={f.grp} onChange={(v) => set({ grp: v })} options={groups} /></Field>
+    </FilterBar>
+  )
+}
+
+function Section({ title, count, total, tone, children }: { title: string; count: number; total: string; tone: 'info' | 'warning' | 'critical'; children: ReactNode }) {
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <Badge tone={tone}>{title}</Badge>
+        <span className="text-xs text-ink-3">{plural(count, 'item')} · {total}</span>
+      </div>
+      {children}
+    </div>
+  )
+}
+
+/* ── Contract renewals ──────────────────────────────────────────────── */
+function urgency(d: string | null): { tone: Tone; text: string } | null {
+  const n = daysUntil(d)
+  if (n === null) return null
+  if (n < 0) return { tone: 'critical', text: `Expired ${-n}d ago` }
+  if (n <= 30) return { tone: 'critical', text: `${n}d left` }
+  if (n <= 90) return { tone: 'serious', text: `${n}d left` }
+  return { tone: 'neutral', text: `${n}d left` }
+}
+
+function RenewalTable({ rows }: { rows: Order[] }) {
+  if (!rows.length) return <Empty title="No contracts" />
+  return (
+    <TableWrap max={620}>
+      <table className="tbl">
+        <thead><tr><th>Client</th><th>Project</th><th>Group</th><th>Start</th><th>End</th><th>Urgency</th><th className="r">Value</th><th>Status</th></tr></thead>
+        <tbody>
+          {rows.map((r, i) => {
+            const u = urgency(r.endDate)
+            return (
+              <tr key={i}>
+                <td className="max-w-64 truncate font-medium" title={r.client}>{r.client || '—'}</td>
+                <td className="text-ink-3">{r.proj || '—'}</td>
+                <td><GroupTag group={r.group} /></td>
+                <td className="whitespace-nowrap text-ink-2">{date(r.startDate)}</td>
+                <td className="whitespace-nowrap font-medium">{date(r.endDate)}</td>
+                <td>{u ? <Badge tone={u.tone}>{u.text}</Badge> : <span className="text-ink-4">—</span>}</td>
+                <td className="r">{aed(contractValue(r))}</td>
+                <td><Badge tone={['Closed', 'Renewed'].includes(r.status) ? 'good' : 'neutral'} icon={false}>{r.status || '—'}</Badge></td>
+              </tr>
+            )
+          })}
+        </tbody>
+        <tfoot><tr><td colSpan={6}>Total — {plural(rows.length, 'contract')}</td><td className="r">{aed(rows.reduce((s, r) => s + contractValue(r), 0))}</td><td /></tr></tfoot>
+      </table>
+    </TableWrap>
+  )
+}
+
+export function Renewals() {
+  const orders = useData((s) => s.orders)
+  const [f, set, reset] = usePageFilters('renewals')
+  const years = useContractYears()
+  const rows = useMemo(() => renewals(orders, f), [orders, f])
+  const split = splitTill(rows, f, (r) => r.endDate)
+  const val = (rs: Order[]) => aed(rs.reduce((s, r) => s + contractValue(r), 0))
+  const expiring30 = rows.filter((r) => { const n = daysUntil(r.endDate); return n !== null && n >= 0 && n <= 30 }).length
+  const expired = rows.filter((r) => (daysUntil(r.endDate) ?? 1) < 0).length
+
+  return (
+    <Page title="Contract Renewals" subtitle="AMC and O&M contracts by End Date. Set Status to Closed or Renewed in the sheet to remove a contract from the Open list.">
+      <TrackFilters f={f} set={set} reset={reset} years={years} groups={[{ value: 'all', label: 'AMC + O&M' }, { value: 'AMC', label: 'AMC' }, { value: 'O&M', label: 'O&M' }]} statusLabels={['Open', 'Closed']} rangeLabel="End date" />
+      <KpiGrid cols={4}>
+        <Kpi label="Contracts" value={rows.length} icon={Hash} />
+        <Kpi label="Contract value" value={val(rows)} icon={Wallet} />
+        <Kpi label="Expiring in 30 days" value={expiring30} icon={CalendarClock} tone={expiring30 ? 'serious' : 'good'} sub="Renew soon" />
+        <Kpi label="Already expired" value={expired} icon={FileWarning} tone={expired ? 'critical' : 'good'} sub="Past end date" />
+      </KpiGrid>
+      <Card pad={!split ? false : true} title={split ? undefined : `${plural(rows.length, 'contract')} · ${val(rows)}`}>
+        {split ? (
+          <div className="space-y-6">
+            <Section title="Expiring in selected month" count={split.current.length} total={val(split.current)} tone="info"><RenewalTable rows={split.current} /></Section>
+            <Section title="Overdue — ended before selected month" count={split.before.length} total={val(split.before)} tone="warning"><RenewalTable rows={split.before} /></Section>
+          </div>
+        ) : rows.length ? <RenewalTable rows={rows} /> : <Empty title="No contracts match the current filter" hint="Try changing the Year, Month, Status or Group filter." />}
+      </Card>
+    </Page>
+  )
+}
+
+/* ── Group → client → item tree used by invoice and payment tracking ── */
+interface Col<T> { head: string; cell: (r: T) => ReactNode; r?: boolean; sum?: (rows: T[]) => ReactNode }
+
+function TreeTable<T extends Invoice>({ rows, cols, label }: { rows: T[]; cols: Col<T>[]; label: (r: T) => ReactNode }) {
+  const tree = useMemo(() => groupTree(rows), [rows])
+  const ex = useExpand()
+  if (!rows.length) return <Empty title="Nothing here" />
+  return (
+    <div>
+      <div className="no-print flex justify-end gap-3 px-4 pt-2 text-xs font-medium text-brand-600">
+        <button className="hover:underline" onClick={() => ex.setAll(tree.flatMap((g) => [g.key, ...g.clients.map((c) => `${g.key}|${c.key}`)]))}>Expand all</button>
+        <button className="hover:underline" onClick={ex.clear}>Collapse</button>
+      </div>
+      <TableWrap max={640}>
+        <table className="tbl">
+          <thead><tr><th>Group / client / invoice</th>{cols.map((c) => <th key={c.head} className={c.r ? 'r' : ''}>{c.head}</th>)}</tr></thead>
+          <tbody>
+            {tree.map((g) => (
+              <Fragment key={g.key}>
+                <tr className="bg-slate-50/80">
+                  <td><Expander open={ex.has(g.key)} onClick={() => ex.toggle(g.key)}><GroupTag group={g.key} /><span className="text-xs text-ink-3">({g.rows.length})</span></Expander></td>
+                  {cols.map((c) => <td key={c.head} className={clsx(c.r && 'r', 'font-semibold')}>{c.sum?.(g.rows)}</td>)}
+                </tr>
+                {ex.has(g.key) && g.clients.map((c) => {
+                  const ck = `${g.key}|${c.key}`
+                  return (
+                    <Fragment key={ck}>
+                      <tr>
+                        <td><Expander depth={1} open={ex.has(ck)} onClick={() => ex.toggle(ck)}><span className="max-w-72 truncate font-medium text-ink-2" title={c.key}>{c.key}</span><span className="text-xs text-ink-3">({c.rows.length})</span></Expander></td>
+                        {cols.map((col) => <td key={col.head} className={clsx(col.r && 'r', 'font-medium')}>{col.sum?.(c.rows)}</td>)}
+                      </tr>
+                      {ex.has(ck) && c.rows.map((r, i) => (
+                        <tr key={i}>
+                          <td className="pl-16 text-ink-3">{label(r)}</td>
+                          {cols.map((col) => <td key={col.head} className={clsx(col.r && 'r', 'text-ink-2')}>{col.cell(r)}</td>)}
+                        </tr>
+                      ))}
+                    </Fragment>
+                  )
+                })}
+              </Fragment>
+            ))}
+          </tbody>
+          <tfoot><tr><td>Total — {plural(rows.length, 'item')}</td>{cols.map((c) => <td key={c.head} className={c.r ? 'r' : ''}>{c.sum?.(rows)}</td>)}</tr></tfoot>
+        </table>
+      </TableWrap>
+    </div>
+  )
+}
+
+const sumAed = <T,>(f: (r: T) => number) => (rows: T[]) => aed(rows.reduce((s, r) => s + f(r), 0))
+
+/* ── Invoice tracking ───────────────────────────────────────────────── */
+const INV_STATE: Record<InvState, { tone: Tone; label: string }> = {
+  invoiced: { tone: 'good', label: 'Invoiced' },
+  partial: { tone: 'warning', label: 'Partial' },
+  overdue: { tone: 'critical', label: 'Overdue' },
+  pending: { tone: 'neutral', label: 'Pending' },
+}
+const gap = (r: Invoice) => Math.max(0, r.invPlan - r.invAmt)
+const invCols: Col<Invoice>[] = [
+  { head: 'Plan date', cell: (r) => date(r.invPlanDate) },
+  { head: 'Planned', r: true, cell: (r) => aed(r.invPlan), sum: sumAed((r) => r.invPlan) },
+  { head: 'Invoice date', cell: (r) => date(r.invDate) },
+  { head: 'Invoiced', r: true, cell: (r) => aed(r.invAmt), sum: sumAed((r) => r.invAmt) },
+  { head: 'Gap', r: true, cell: (r) => aed(gap(r)), sum: sumAed(gap) },
+  { head: 'Status', cell: (r) => { const s = INV_STATE[invState(r)]; return <Badge tone={s.tone}>{s.label}</Badge> } },
+]
+
+export function InvoiceTracking() {
+  const invoices = useData((s) => s.invoices)
+  const [f, set, reset] = usePageFilters('invoiceTracking')
+  const years = useInvoiceYears()
+  const rows = useMemo(() => invoiceTracking(invoices, f), [invoices, f])
+  const split = splitTill(rows, f, invTrackDate)
+  const tot = (rs: Invoice[], k: (r: Invoice) => number) => rs.reduce((s, r) => s + k(r), 0)
+
+  return (
+    <Page title="Invoice Tracking" subtitle="Planned invoices by Invoice Plan Date (falls back to Invoice Date). Open = not yet invoiced.">
+      <TrackFilters f={f} set={set} reset={reset} years={years} groups={groupOptions()} statusLabels={['To invoice', 'Invoiced']} rangeLabel="Plan date" />
+      <KpiGrid cols={4}>
+        <Kpi label="Planned" value={aed(tot(rows, (r) => r.invPlan))} icon={FileClock} />
+        <Kpi label="Invoiced" value={aed(tot(rows, (r) => r.invAmt))} icon={FileCheck2} />
+        <Kpi label="Gap / pending" value={aed(tot(rows, gap))} icon={FileWarning} tone={tot(rows, gap) ? 'warning' : 'good'} sub="Planned not yet invoiced" />
+        <Kpi label="Items" value={rows.length} icon={Hash} sub={`${rows.filter((r) => invState(r) === 'overdue').length} past plan date`} />
+      </KpiGrid>
+      <Card pad={!!split}>
+        {split ? (
+          <div className="space-y-6">
+            <Section title="Selected month" count={split.current.length} total={`Gap ${aed(tot(split.current, gap))}`} tone="info"><TreeTable rows={split.current} cols={invCols} label={(r) => r.inv || r.project || '—'} /></Section>
+            <Section title="Overdue — planned before selected month" count={split.before.length} total={`Gap ${aed(tot(split.before, gap))}`} tone="warning"><TreeTable rows={split.before} cols={invCols} label={(r) => r.inv || r.project || '—'} /></Section>
+          </div>
+        ) : rows.length ? <TreeTable rows={rows} cols={invCols} label={(r) => r.inv || r.project || '—'} /> : <Empty title="No invoice items match the current filter" hint="Try changing the Year, Month or Status filter." />}
+      </Card>
+    </Page>
+  )
+}
+
+/* ── Payment tracking ───────────────────────────────────────────────── */
+function ageBadge(r: Invoice) {
+  if (r.payDue <= 0) return <Badge tone="good">Collected</Badge>
+  const d = r.daysOD
+  if (d > 90) return <Badge tone="critical">{d}d overdue</Badge>
+  if (d > 30) return <Badge tone="serious">{d}d overdue</Badge>
+  if (d > 0) return <Badge tone="warning">{d}d overdue</Badge>
+  const n = daysUntil(r.payDueDate)
+  if (n !== null && n <= 0) return <Badge tone="warning">Due today</Badge>
+  return <Badge tone="neutral">Upcoming</Badge>
+}
+const payCols: Col<Invoice>[] = [
+  { head: 'Invoice date', cell: (r) => date(r.invDate) },
+  { head: 'Invoiced', r: true, cell: (r) => aed(r.invAmt), sum: sumAed((r) => r.invAmt) },
+  { head: 'Due date', cell: (r) => date(r.payDueDate) },
+  { head: 'Received', r: true, cell: (r) => aed(r.payRec), sum: sumAed((r) => r.payRec) },
+  { head: 'Outstanding', r: true, cell: (r) => aed(r.payDue), sum: sumAed((r) => r.payDue) },
+  { head: 'Status', cell: ageBadge },
+]
+
+export function PaymentTracking() {
+  const invoices = useData((s) => s.invoices)
+  const [f, set, reset] = usePageFilters('paymentTracking')
+  const years = useInvoiceYears()
+  const rows = useMemo(() => paymentTracking(invoices, f), [invoices, f])
+  const split = splitTill(rows, f, invTrackDate)
+  const tot = (rs: Invoice[], k: (r: Invoice) => number) => rs.reduce((s, r) => s + k(r), 0)
+  const od = rows.filter((r) => r.payDue > 0 && r.daysOD > 0)
+
+  return (
+    <Page title="Payment Tracking" subtitle="Invoiced items. Year/Month use the Invoice Plan Date (same as Invoice Tracking); the range filter uses the Payment Due Date.">
+      <TrackFilters f={f} set={set} reset={reset} years={years} groups={groupOptions()} statusLabels={['Outstanding', 'Collected']} rangeLabel="Due date" />
+      <KpiGrid cols={4}>
+        <Kpi label="Invoiced" value={aed(tot(rows, (r) => r.invAmt))} icon={FileCheck2} />
+        <Kpi label="Received" value={aed(tot(rows, (r) => r.payRec))} icon={HandCoins} />
+        <Kpi label="Outstanding" value={aed(tot(rows, (r) => r.payDue))} icon={Wallet} />
+        <Kpi label="Overdue" value={aed(tot(od, (r) => r.payDue))} icon={FileWarning} tone={od.length ? 'critical' : 'good'} sub={plural(od.length, 'invoice')} />
+      </KpiGrid>
+      <Card pad={!!split}>
+        {split ? (
+          <div className="space-y-6">
+            <Section title="Selected month" count={split.current.length} total={`Outstanding ${aed(tot(split.current, (r) => r.payDue))}`} tone="info"><TreeTable rows={split.current} cols={payCols} label={(r) => r.inv || '—'} /></Section>
+            <Section title="From before selected month" count={split.before.length} total={`Outstanding ${aed(tot(split.before, (r) => r.payDue))}`} tone="critical"><TreeTable rows={split.before} cols={payCols} label={(r) => r.inv || '—'} /></Section>
+          </div>
+        ) : rows.length ? <TreeTable rows={rows} cols={payCols} label={(r) => r.inv || '—'} /> : <Empty title="No payment items match the current filter" hint="Try changing the Year, Month or Status filter." />}
+      </Card>
+    </Page>
+  )
+}
+
+/* ── Cash inflow ────────────────────────────────────────────────────── */
+export function CashInflow() {
+  const invoices = useData((s) => s.invoices)
+  const [f, set] = usePageFilters('cashInflow')
+  const d = useMemo(() => cashInflow(invoices, f.forecast), [invoices, f.forecast])
+  const ex = useExpand()
+  const v = (a: number, fc: number) => {
+    if (!a && !fc) return <span className="text-ink-4">—</span>
+    return (
+      <div className="leading-tight">
+        {a > 0 && <div>{compact(a)}</div>}
+        {fc > 0 && <div className="text-[11px] text-brand-600 italic">+{compact(fc)}</div>}
+      </div>
+    )
+  }
+  const thisMonth = d.total.cols.slice(0, 4).reduce((a, b) => a + b, 0) + (f.forecast ? d.total.colsF.slice(0, 4).reduce((a, b) => a + b, 0) : 0)
+  const next5 = d.total.cols.slice(4).reduce((a, b) => a + b, 0) + (f.forecast ? d.total.colsF.slice(4).reduce((a, b) => a + b, 0) : 0)
+  const overdue = d.total.overdue + d.total.overdueF
+
+  return (
+    <Page title="Cash Inflow" subtitle="Outstanding amounts by Payment Due Date: overdue, the weeks of this month, then the next five months">
+      <FilterBar>
+        <Toggle checked={f.forecast} onChange={(x) => set({ forecast: x })} label="Include forecast (planned invoices not yet raised, expected at Plan Date + Credit Days)" />
+      </FilterBar>
+      <KpiGrid cols={4}>
+        <Kpi label="Overdue" value={aed(overdue)} icon={FileWarning} tone={overdue ? 'critical' : 'good'} sub="Past due date" />
+        <Kpi label="Due this month" value={aed(thisMonth)} icon={CalendarClock} />
+        <Kpi label="Next 5 months" value={aed(next5)} icon={Coins} />
+        <Kpi label="Total expected" value={aed(d.totalSum)} icon={Wallet} sub={f.forecast ? 'Incl. forecast' : 'Actual outstanding only'} />
+      </KpiGrid>
+      <Card pad={false} title="Inflow by group and client" subtitle={f.forecast ? 'Forecast amounts in italics (+)' : undefined}
+        right={<button className="text-xs font-medium text-brand-600 hover:underline" onClick={() => ex.setAll(d.tree.map((g) => g.key))}>Expand all</button>}>
+        {d.tree.length ? (
+          <TableWrap max={680}>
+            <table className="tbl">
+              <thead>
+                <tr>
+                  <th className="min-w-56">Group / client</th>
+                  <th className="r bg-red-50!">Overdue</th>
+                  {d.cols.map((c, i) => <th key={i} className={clsx('r', c.isCurr && 'bg-sky-50!')}><div>{c.label}</div>{c.sub && <div className="text-[10px] font-normal normal-case">{c.sub}</div>}</th>)}
+                  <th className="r">Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                {d.tree.map((g) => (
+                  <Fragment key={g.key}>
+                    <tr className="bg-slate-50/80">
+                      <td><Expander open={ex.has(g.key)} onClick={() => ex.toggle(g.key)}><GroupTag group={g.key} /></Expander></td>
+                      <td className="r font-semibold">{v(g.overdue, g.overdueF)}</td>
+                      {g.cols.map((x, i) => <td key={i} className={clsx('r font-semibold', d.cols[i].isPast && 'text-ink-4')}>{v(x, g.colsF[i])}</td>)}
+                      <td className="r font-semibold">{compact(g.sum)}</td>
+                    </tr>
+                    {ex.has(g.key) && g.clients.map((c) => {
+                      const ck = `${g.key}|${c.key}`
+                      return (
+                        <Fragment key={ck}>
+                          <tr>
+                            <td><Expander depth={1} open={ex.has(ck)} onClick={() => ex.toggle(ck)}><span className="max-w-60 truncate text-ink-2" title={c.key}>{c.key}</span></Expander></td>
+                            <td className="r">{v(c.overdue, c.overdueF)}</td>
+                            {c.cols.map((x, i) => <td key={i} className="r">{v(x, c.colsF[i])}</td>)}
+                            <td className="r font-medium">{compact(c.sum)}</td>
+                          </tr>
+                          {ex.has(ck) && c.entries.filter((e) => e.bucket !== -1).map((e, i) => (
+                            <tr key={i}>
+                              <td className="pl-16 text-xs text-ink-3">{e.inv} · {date(e.date)}{e.forecast && <span className="ml-1 text-brand-600 italic">forecast</span>}</td>
+                              <td className="r text-xs">{e.bucket === 'overdue' ? compact(e.amt) : ''}</td>
+                              {d.cols.map((_, j) => <td key={j} className="r text-xs">{e.bucket === j ? compact(e.amt) : ''}</td>)}
+                              <td />
+                            </tr>
+                          ))}
+                        </Fragment>
+                      )
+                    })}
+                  </Fragment>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td>Total</td>
+                  <td className="r">{v(d.total.overdue, d.total.overdueF)}</td>
+                  {d.total.cols.map((x, i) => <td key={i} className="r">{v(x, d.total.colsF[i])}</td>)}
+                  <td className="r">{compact(d.totalSum)}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </TableWrap>
+        ) : <Empty title="No outstanding amounts" />}
+      </Card>
+      <p className="text-xs text-ink-3">Amounts due after the last column are not shown. Groups: {GROUPS.join(', ')}.</p>
+    </Page>
+  )
+}
