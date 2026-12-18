@@ -42,12 +42,12 @@ export function KpiGrid({ children, cols = 6 }: { children: ReactNode; cols?: nu
   return <div className={clsx('grid grid-cols-2 gap-3 md:grid-cols-3', c)}>{children}</div>
 }
 
-export function Kpi({ label, value, sub, icon: Icon, tone, accent, onClick, selected }: { label: string; value: ReactNode; sub?: ReactNode; icon?: LucideIcon; tone?: Tone; accent?: string; onClick?: () => void; selected?: boolean }) {
+export function Kpi({ label, value, sub, icon: Icon, tone, accent, onClick, selected, hint }: { label: string; value: ReactNode; sub?: ReactNode; icon?: LucideIcon; tone?: Tone; accent?: string; onClick?: () => void; selected?: boolean; hint?: string }) {
   const Tag = onClick ? 'button' : 'div'
   return (
     <Tag
       onClick={onClick}
-      title={onClick ? (selected ? 'Click again to clear this filter' : 'Click to filter by this') : undefined}
+      title={hint ?? (onClick ? (selected ? 'Click again to clear this filter' : 'Click to filter by this') : undefined)}
       className={clsx(
         'card relative flex flex-col justify-start overflow-hidden rounded-xl border bg-white px-4 py-3.5 text-left shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition',
         selected ? 'border-navy-900 ring-2 ring-navy-900/15' : 'border-slate-200/80',

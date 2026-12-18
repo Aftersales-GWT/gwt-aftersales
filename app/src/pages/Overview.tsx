@@ -8,7 +8,8 @@ import { MONTHS, groupColor } from '../lib/constants'
 import { aed, date, plural } from '../lib/format'
 import { useInvoiceYears } from '../lib/hooks'
 import { useData } from '../store/data'
-import { usePageFilters } from '../store/filters'
+import { useFilterStore, usePageFilters, type Filters, type PageKey } from '../store/filters'
+import { useNavigate } from 'react-router-dom'
 
 export const PLAN = '#257de0'
 export const ACTUAL = '#f47230'
@@ -19,12 +20,17 @@ export function Dashboard() {
   const { invoices, orders } = useData()
   const [f, set, reset] = usePageFilters('dashboard')
   const years = useInvoiceYears()
+  // Cards open the matching page with the Dashboard's year / month / group carried over
+  const navigate = useNavigate()
+  const setPage = useFilterStore((st) => st.set)
+  const go = <K extends PageKey>(page: K, patch: Partial<Filters[K]>, path: string) => { setPage(page, patch); navigate(path) }
+  const track = { grp: f.group, year: f.year, month: f.month, till: false, range: 'all' as const }
   const d = useMemo(() => dashboard(invoices, orders, f), [invoices, orders, f])
   const k = d.kpi
   const monthly = d.monthly.map((m) => ({ month: MONTHS[m.m - 1], ...m }))
 
   return (
-    <Page title="Dashboard" subtitle={`Invoicing, collections and orders${f.year !== 'all' ? ` · ${f.year}` : ''}${f.group !== 'all' ? ` · ${f.group}` : ''}`}>
+    <Page title="Dashboard" subtitle={`Click a card to open its details · Invoicing, collections and orders${f.year !== 'all' ? ` · ${f.year}` : ''}${f.group !== 'all' ? ` · ${f.group}` : ''}`}>
       <FilterBar onReset={reset}>
         <Field label="Year"><Select value={f.year} onChange={(v) => set({ year: v })} options={yearOptions(years)} /></Field>
         <Field label="Month"><Select value={f.month} onChange={(v) => set({ month: v })} options={monthOptions()} /></Field>
@@ -32,12 +38,12 @@ export function Dashboard() {
       </FilterBar>
 
       <KpiGrid>
-        <Kpi label="Total invoiced" value={aed(k.totalInv)} sub={plural(k.invCount, 'invoice')} icon={Banknote} accent={PLAN} />
-        <Kpi label="Total collected" value={aed(k.totalColl)} sub={`${k.collRate}% collection rate`} tone={k.collRate >= 80 ? 'good' : 'warning'} icon={HandCoins} />
-        <Kpi label="Outstanding AR" value={aed(k.totalOut)} sub={`${k.openInvCount} open invoices`} icon={Wallet} />
-        <Kpi label="Overdue > 30 days" value={aed(k.od30)} sub={`${k.odPct}% of AR`} tone={k.odPct > 50 ? 'critical' : k.odPct > 25 ? 'warning' : 'good'} icon={AlertTriangle} />
-        <Kpi label="Open orders" value={k.openOrders} sub={`${k.delayed} delayed`} tone={k.delayed ? 'serious' : 'good'} icon={ClipboardList} />
-        <Kpi label="Invoice achievement" value={k.invAch === null ? '–' : `${k.invAch}%`} sub={k.invAch === null ? 'No plan data' : k.invAch >= 100 ? 'On track' : 'Below plan'} tone={k.invAch === null ? undefined : k.invAch >= 100 ? 'good' : k.invAch >= 80 ? 'warning' : 'critical'} icon={Target} />
+        <Kpi label="Total invoiced" value={aed(k.totalInv)} sub={plural(k.invCount, 'invoice')} icon={Banknote} accent={PLAN} hint="Open Invoice Tracking: invoiced items" onClick={() => go('invoiceTracking', { ...track, status: 'closed' }, '/finance/invoices')} />
+        <Kpi hint="Open Payment Tracking: collected items" onClick={() => go('paymentTracking', { ...track, status: 'closed' }, '/finance/payments')} label="Total collected" value={aed(k.totalColl)} sub={`${k.collRate}% collection rate`} tone={k.collRate >= 80 ? 'good' : 'warning'} icon={HandCoins} />
+        <Kpi hint="Open AR & Recovery: all outstanding" onClick={() => go('ar', { group: f.group, status: 'all', aging: 'all' }, '/finance/ar')} label="Outstanding AR" value={aed(k.totalOut)} sub={`${k.openInvCount} open invoices`} icon={Wallet} />
+        <Kpi hint="Open AR & Recovery: overdue more than 30 days" onClick={() => go('ar', { group: f.group, status: 'all', aging: 'gt30' }, '/finance/ar')} label="Overdue > 30 days" value={aed(k.od30)} sub={`${k.odPct}% of AR`} tone={k.odPct > 50 ? 'critical' : k.odPct > 25 ? 'warning' : 'good'} icon={AlertTriangle} />
+        <Kpi hint="Open Order Status: active orders" onClick={() => go('orders', { group: f.group, year: f.year, status: 'active' }, '/ops/orders')} label="Open orders" value={k.openOrders} sub={`${k.delayed} delayed`} tone={k.delayed ? 'serious' : 'good'} icon={ClipboardList} />
+        <Kpi hint="Open Invoice Plan vs Actual" onClick={() => go('invPlan', { group: f.group, year: f.year, month: f.month, till: false }, '/finance/inv-plan')} label="Invoice achievement" value={k.invAch === null ? '–' : `${k.invAch}%`} sub={k.invAch === null ? 'No plan data' : k.invAch >= 100 ? 'On track' : 'Below plan'} tone={k.invAch === null ? undefined : k.invAch >= 100 ? 'good' : k.invAch >= 80 ? 'warning' : 'critical'} icon={Target} />
       </KpiGrid>
 
       <div className="grid gap-4 xl:grid-cols-2">
@@ -72,7 +78,7 @@ export function Dashboard() {
           <HBarList fmt={aed} empty="No overdue invoices" items={d.topLate.map((c) => ({ key: c.name, label: <span title={c.name}>{c.name}</span>, value: c.amt, sub: `${c.maxDays}d` }))} />
         </Card>
         <Card title="AR by group" subtitle="Open receivables">
-          <HBarList fmt={aed} empty="No open receivables" items={d.arByGroup.map((g) => ({ key: g.group, label: <GroupTag group={g.group} />, value: g.amt, color: groupColor(g.group) }))} />
+          <HBarList fmt={aed} empty="No open receivables" items={d.arByGroup.map((g) => ({ key: g.group, label: <button className="hover:underline" title={`Open AR & Recovery for ${g.group}`} onClick={() => go('ar', { group: g.group, status: 'all', aging: 'all' }, '/finance/ar')}><GroupTag group={g.group} /></button>, value: g.amt, color: groupColor(g.group) }))} />
         </Card>
       </div>
 
