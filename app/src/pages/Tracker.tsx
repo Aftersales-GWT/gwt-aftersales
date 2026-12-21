@@ -1,6 +1,6 @@
 import clsx from 'clsx'
-import { CalendarCheck, CalendarDays, FileText, LayoutGrid, List, Percent, Send, Trophy, Workflow, XCircle } from 'lucide-react'
-import { useMemo } from 'react'
+import { CalendarCheck, CalendarDays, ChevronDown, ChevronRight, FileText, LayoutGrid, List, Percent, Send, Trophy, Workflow, XCircle } from 'lucide-react'
+import { Fragment, useMemo } from 'react'
 import { Badge, Card, Empty, ExpandControls, Expander, Field, FilterBar, Kpi, KpiGrid, Page, Segmented, Select, TableWrap, monthOptions, toggleRow, useExpand } from '../components/ui'
 import { TRACKER_PERIODS, TRACKER_STAGES, effStage, fieldTracker, overdueFlag } from '../calc/misc'
 import { aed, plural, shortDate } from '../lib/format'
@@ -40,6 +40,7 @@ export function FieldTracker() {
   // List view: stage rows start open (`shut` holds the closed ones); a lead row opens to show its full text
   const shut = useExpand()
   const full = useExpand()
+  const boardStages = d.stages.filter((s) => !f.stages.length || f.stages.includes(s.key))
   const toggleStage = (s: string) => set({ stages: f.stages.includes(s) ? f.stages.filter((x) => x !== s) : [...f.stages, s] })
 
   return (
@@ -76,29 +77,52 @@ export function FieldTracker() {
       </div>
 
       {f.view === 'kanban' ? (
+        <div>
+        <div className="mb-2 flex items-center justify-between gap-3">
+          <span className="text-xs text-ink-3">Click a lead to see its details · click a column title to show only that stage</span>
+          <ExpandControls onExpand={() => full.setAll(boardStages.flatMap((s) => s.rows.map((_, i) => `k-${s.key}-${i}`)))} onCollapse={full.clear} />
+        </div>
         <div className="scroll-thin flex gap-3 overflow-x-auto pb-2">
-          {d.stages.filter((s) => !f.stages.length || f.stages.includes(s.key)).map((s) => (
+          {boardStages.map((s) => (
             <div key={s.key} className="w-72 shrink-0 rounded-xl bg-slate-100/80 p-2">
-              <div className="flex items-center justify-between px-1.5 py-1.5">
+              <button type="button" onClick={() => pick([s.key])} title={only([s.key]) ? 'Show all stages' : `Show only ${s.label}`}
+                className={clsx('flex w-full items-center justify-between rounded-lg px-1.5 py-1.5 text-left hover:bg-white/70', only([s.key]) && 'bg-white ring-1 ring-brand-600/30')}>
                 <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold"><span className="size-2.5 rounded-full" style={{ background: STAGE_COLOR[s.key] }} />{s.label}</span>
                 <span className="text-xs text-ink-3">{s.rows.length} · {aed(s.value)}</span>
-              </div>
+              </button>
               <div className="scroll-thin max-h-[560px] space-y-2 overflow-y-auto p-0.5">
-                {s.rows.map((r, i) => (
-                  <div key={i} className="rounded-lg border border-slate-200 bg-white p-3 shadow-xs">
-                    <div className="text-[13px] font-medium">{r.client || '—'}</div>
-                    <div className="mt-0.5 text-xs text-ink-3">{r.jobNum || '—'}</div>
-                    {r.scope && <div className="mt-1.5 line-clamp-2 text-xs text-ink-2">{r.scope}</div>}
-                    <div className="mt-2 flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold">{aed(r.amount)}</span>
-                      <Flag r={r} />
-                    </div>
-                  </div>
-                ))}
+                {s.rows.map((r, i) => {
+                  const k = `k-${s.key}-${i}`, o = full.has(k)
+                  const dates = [['Visit planned', r.svPlanned], ['Visit done', r.svCompleted], ['Report', r.reportDate], ['Proposal', r.proposalDate]] as const
+                  return (
+                    <button type="button" key={i} onClick={() => full.toggle(k)} aria-expanded={o}
+                      className={clsx('block w-full rounded-lg border bg-white p-3 text-left shadow-xs transition-colors hover:border-brand-600/40', o ? 'border-brand-600/40 ring-1 ring-brand-600/20' : 'border-slate-200')}>
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="text-[13px] font-medium">{r.client || '—'}</div>
+                        {o ? <ChevronDown className="size-4 shrink-0 text-ink-4" /> : <ChevronRight className="size-4 shrink-0 text-ink-4" />}
+                      </div>
+                      <div className="mt-0.5 text-xs text-ink-3">{r.jobNum || '—'}</div>
+                      {r.scope && <div className={clsx('mt-1.5 text-xs text-ink-2', !o && 'line-clamp-2')}>{r.scope}</div>}
+                      <div className="mt-2 flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold">{aed(r.amount)}</span>
+                        <Flag r={r} />
+                      </div>
+                      {o && (
+                        <dl className="mt-2.5 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 border-t border-slate-100 pt-2 text-xs">
+                          {r.group && <><dt className="text-ink-3">Group</dt><dd className="text-ink-2">{r.group}</dd></>}
+                          {r.type && <><dt className="text-ink-3">Type</dt><dd className="text-ink-2">{r.type}</dd></>}
+                          {dates.map(([l, v]) => <Fragment key={l}><dt className="text-ink-3">{l}</dt><dd className="text-ink-2">{shortDate(v)}</dd></Fragment>)}
+                          {r.remarks && <><dt className="text-ink-3">Remarks</dt><dd className="whitespace-pre-line text-ink-2">{r.remarks}</dd></>}
+                        </dl>
+                      )}
+                    </button>
+                  )
+                })}
                 {!s.rows.length && <div className="py-6 text-center text-xs text-ink-4">Empty</div>}
               </div>
             </div>
           ))}
+        </div>
         </div>
       ) : (
         <Card title={`${plural(d.rows.length, 'lead')} · ${aed(d.total)}`} subtitle="Click a lead to see its full scope and remarks" pad={false}
