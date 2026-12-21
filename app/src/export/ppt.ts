@@ -167,7 +167,7 @@ export async function exportPpt() {
   {
     const f = F.site
     const d = siteReport(data.lowLights, data.highLights, f)
-    const s = body('Site Report', `${f.month === 'all' ? 'All months' : MONTHS[+f.month - 1]} · risk ${f.risk} · status ${f.status}`)
+    const s = body('Site Report', `${f.month === 'all' ? 'All months' : MONTHS[+f.month - 1]} · risk ${f.risk} · status ${f.status}${f.project ? ` · ${f.project}` : ''}`)
     kpis(s, [['Low lights', String(d.ll.length)], ['Open', String(d.kpi.open)], ['High risk', String(d.kpi.high)], ['High lights', String(d.hl.length)]])
     table(s, [
       [hdr('Project'), hdr('Reported'), hdr('Description'), hdr('Risk'), hdr('Closed'), hdr('Status')],

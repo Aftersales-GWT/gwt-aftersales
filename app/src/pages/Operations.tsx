@@ -1,6 +1,7 @@
+import clsx from 'clsx'
 import { AlertOctagon, Lightbulb, ListTodo } from 'lucide-react'
 import { Fragment, useMemo } from 'react'
-import { Badge, Card, Empty, ExpandControls, Expander, Field, Flow, FlowArrow, FlowCard, FilterBar, GroupChips, GroupTag, Kpi, KpiGrid, Page, Progress, Segmented, Select, TableWrap, Toggle, monthOptions, toggleRow, useExpand, type Tone } from '../components/ui'
+import { Badge, Card, Empty, ExpandControls, Expander, Field, Flow, FlowArrow, FlowCard, FilterBar, GroupChips, GroupTag, Kpi, KpiGrid, Page, Progress, Segmented, Select, TableWrap, Toggle, ROW_CLICK, monthOptions, toggleRow, useExpand, type Tone } from '../components/ui'
 import { siteReport, isSiteDone } from '../calc/misc'
 import { delayDays, orderStatus } from '../calc/orders'
 import { hasText } from '../lib/constants'
@@ -132,6 +133,11 @@ export function SiteReport() {
   const { lowLights, highLights, status } = useData()
   const [f, set, reset] = usePageFilters('site')
   const d = useMemo(() => siteReport(lowLights, highLights, f), [lowLights, highLights, f])
+  // Click a row: show only that project (low lights, high lights and cards); click again to clear
+  const projRow = (p: string) => {
+    const name = p.trim(), on = !!name && f.project === name
+    return name ? { className: clsx(ROW_CLICK, on && 'bg-brand-50'), title: on ? 'Show all projects' : `Show only ${name}`, onClick: () => set({ project: on ? '' : name }) } : {}
+  }
 
   return (
     <Page title="Site Report" subtitle="Low lights (issues and risks) and high lights from site">
@@ -139,6 +145,7 @@ export function SiteReport() {
         <Field label="Month"><Select value={f.month} onChange={(v) => set({ month: v })} options={monthOptions()} /></Field>
         <Field label="Risk"><Segmented value={f.risk} onChange={(v) => set({ risk: v })} options={[{ value: 'all', label: 'All' }, { value: 'High', label: 'High' }, { value: 'Medium', label: 'Medium' }, { value: 'Low', label: 'Low' }]} /></Field>
         <Field label="Status"><Segmented value={f.status} onChange={(v) => set({ status: v })} options={[{ value: 'all', label: 'All' }, { value: 'Open', label: 'Open' }, { value: 'Done', label: 'Done' }]} /></Field>
+        {f.project && <Field label="Project"><button onClick={() => set({ project: '' })} title="Show all projects" className="inline-flex h-9 max-w-64 items-center gap-1.5 rounded-md bg-brand-50 px-3 text-sm font-medium text-brand-600 hover:bg-brand-50/70"><span className="truncate">{f.project}</span><span aria-hidden>✕</span></button></Field>}
       </FilterBar>
 
       <KpiGrid cols={4}>
@@ -148,14 +155,14 @@ export function SiteReport() {
         <Kpi label="High lights" value={d.hl.length} icon={Lightbulb} hint="Jump to the high lights" onClick={() => document.getElementById('highlights')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
       </KpiGrid>
 
-      <Card title="Low lights" subtitle={`${d.kpi.resolved} resolved · ${d.kpi.open} open`} pad={false}>
+      <Card title="Low lights" subtitle={`${d.kpi.resolved} resolved · ${d.kpi.open} open · click a row to show only that project`} pad={false}>
         {d.ll.length ? (
           <TableWrap>
             <table className="tbl">
               <thead><tr><th>Project</th><th>Reported</th><th>Description</th><th>Risk</th><th>Solution</th><th>Closed</th><th>Status</th></tr></thead>
               <tbody>
                 {d.ll.map((r, i) => (
-                  <tr key={i}>
+                  <tr key={i} {...projRow(r.project)}>
                     <td className="font-medium">{r.project || '–'}</td>
                     <td className="whitespace-nowrap text-ink-2">{showDate(r.date)}</td>
                     <td className="max-w-md text-ink-2">{r.desc || '–'}</td>
@@ -172,12 +179,12 @@ export function SiteReport() {
       </Card>
 
       <div id="highlights" className="scroll-mt-4" />
-      <Card title="High lights" pad={false}>
+      <Card title="High lights" subtitle="Click a row to show only that project" pad={false}>
         {d.hl.length ? (
           <TableWrap>
             <table className="tbl">
               <thead><tr><th>Project</th><th>Date</th><th>Description</th></tr></thead>
-              <tbody>{d.hl.map((r, i) => <tr key={i}><td className="font-medium">{r.project || '–'}</td><td className="whitespace-nowrap text-ink-2">{showDate(r.date)}</td><td className="text-ink-2">{r.desc || '–'}</td></tr>)}</tbody>
+              <tbody>{d.hl.map((r, i) => <tr key={i} {...projRow(r.project)}><td className="font-medium">{r.project || '–'}</td><td className="whitespace-nowrap text-ink-2">{showDate(r.date)}</td><td className="text-ink-2">{r.desc || '–'}</td></tr>)}</tbody>
             </table>
           </TableWrap>
         ) : <Empty title="No high lights for this selection" />}

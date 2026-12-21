@@ -104,8 +104,10 @@ export const isSiteDone = (s: string) => SITE_DONE.includes((s || '').toLowerCas
 const siteMonth = (d: string, month: string) => month === 'all' || monthOf(/^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null) === +month
 
 export function siteReport(low: LowLight[], high: HighLight[], f: Filters['site']) {
+  const proj = (r: { project: string }) => !f.project || r.project.trim() === f.project
   const ll = low.filter((r) => {
     if (!siteMonth(r.date, f.month)) return false
+    if (!proj(r)) return false
     if (f.risk !== 'all' && (r.risk || '').toLowerCase() !== f.risk.toLowerCase()) return false
     if (f.status !== 'all') {
       const rs = (r.status || '').toLowerCase(), fs = f.status.toLowerCase()
@@ -114,7 +116,7 @@ export function siteReport(low: LowLight[], high: HighLight[], f: Filters['site'
     }
     return true
   })
-  const hl = high.filter((r) => siteMonth(r.date, f.month))
+  const hl = high.filter((r) => siteMonth(r.date, f.month) && proj(r))
   return {
     ll, hl,
     kpi: {
