@@ -1,7 +1,7 @@
 import clsx from 'clsx'
 import { CalendarClock, Coins, FileWarning, Hash, Wallet } from 'lucide-react'
 import { Fragment, useMemo, type ReactNode } from 'react'
-import { Badge, Card, Empty, Expander, Field, FilterBar, Flow, FlowArrow, FlowCard, FlowSplit, StatusDot, GroupTag, Kpi, KpiGrid, Page, Segmented, Select, TableWrap, Toggle, groupOptions, monthOptions, useExpand, yearOptions, type Opt, type Tone } from '../components/ui'
+import { Badge, Card, Empty, ExpandControls, Expander, Field, FilterBar, Flow, FlowArrow, FlowCard, FlowSplit, StatusDot, GroupTag, Kpi, KpiGrid, Page, Segmented, Select, TableWrap, Toggle, groupOptions, monthOptions, linkRow, toggleRow, useExpand, yearOptions, type Opt, type Tone } from '../components/ui'
 import {
   cashInflow, contractValue, invoiceFlow, paymentFlow, groupTree, invState, invTrackDate, invoiceTracking, paymentTracking, renewals, splitTill, type InvState,
 } from '../calc/action'
@@ -9,7 +9,7 @@ import { GROUPS } from '../lib/constants'
 import { daysUntil } from '../lib/dates'
 import { aed, compact, date, pct, plural } from '../lib/format'
 import { ACTUAL, PLAN } from './Overview'
-import { useContractYears, useInvoiceYears } from '../lib/hooks'
+import { useContractYears, useGo, useInvoiceYears } from '../lib/hooks'
 import type { Invoice, Order } from '../lib/types'
 import { useData } from '../store/data'
 import { usePageFilters, type TrackFilter } from '../store/filters'
@@ -71,6 +71,7 @@ function urgency(d: string | null): { tone: Tone; text: string } | null {
 }
 
 function RenewalTable({ rows }: { rows: Order[] }) {
+  const go = useGo()
   if (!rows.length) return <Empty title="No contracts" />
   return (
     <TableWrap max={620}>
@@ -80,7 +81,7 @@ function RenewalTable({ rows }: { rows: Order[] }) {
           {rows.map((r, i) => {
             const u = urgency(r.endDate)
             return (
-              <tr key={i}>
+              <tr key={i} {...(r.client ? linkRow(() => go('orders', { client: r.client, group: 'all', year: 'all', status: 'all', sales: 'all', challengesOnly: false }, '/ops/orders'), `Open Order Status for ${r.client}`) : {})}>
                 <td className="max-w-64 truncate font-medium" title={r.client}>{r.client || '—'}</td>
                 <td className="text-ink-3">{r.proj || '—'}</td>
                 <td><GroupTag group={r.group} /></td>
@@ -143,17 +144,14 @@ function TreeTable<T extends Invoice>({ rows, cols, label }: { rows: T[]; cols: 
   if (!rows.length) return <Empty title="Nothing here" />
   return (
     <div>
-      <div className="no-print flex justify-end gap-3 px-4 pt-2 text-xs font-medium text-brand-600">
-        <button className="hover:underline" onClick={() => ex.setAll(tree.flatMap((g) => [g.key, ...g.clients.map((c) => `${g.key}|${c.key}`)]))}>Expand all</button>
-        <button className="hover:underline" onClick={ex.clear}>Collapse</button>
-      </div>
+      <ExpandControls className="justify-end px-4 pt-2" onExpand={() => ex.setAll(tree.flatMap((g) => [g.key, ...g.clients.map((c) => `${g.key}|${c.key}`)]))} onCollapse={ex.clear} />
       <TableWrap max={640}>
         <table className="tbl">
           <thead><tr><th>Group / client / invoice</th>{cols.map((c) => <th key={c.head} className={c.r ? 'r' : ''}>{c.head}</th>)}</tr></thead>
           <tbody>
             {tree.map((g) => (
               <Fragment key={g.key}>
-                <tr className="bg-slate-50/80">
+                <tr {...toggleRow(ex, g.key, 'bg-slate-50/80')}>
                   <td><Expander open={ex.has(g.key)} onClick={() => ex.toggle(g.key)}><GroupTag group={g.key} /><span className="text-xs text-ink-3">({g.rows.length})</span></Expander></td>
                   {cols.map((c) => <td key={c.head} className={clsx(c.r && 'r', 'font-semibold')}>{c.sum?.(g.rows)}</td>)}
                 </tr>
@@ -161,7 +159,7 @@ function TreeTable<T extends Invoice>({ rows, cols, label }: { rows: T[]; cols: 
                   const ck = `${g.key}|${c.key}`
                   return (
                     <Fragment key={ck}>
-                      <tr>
+                      <tr {...toggleRow(ex, ck)}>
                         <td><Expander depth={1} open={ex.has(ck)} onClick={() => ex.toggle(ck)}><span className="max-w-72 truncate font-medium text-ink-2" title={c.key}>{c.key}</span><span className="text-xs text-ink-3">({c.rows.length})</span></Expander></td>
                         {cols.map((col) => <td key={col.head} className={clsx(col.r && 'r', 'font-medium')}>{col.sum?.(c.rows)}</td>)}
                       </tr>
@@ -347,7 +345,7 @@ export function CashInflow() {
         <Kpi label="Total expected" value={aed(d.totalSum)} icon={Wallet} sub={f.forecast ? 'Incl. forecast' : 'Actual outstanding only'} selected={f.focus === 'all'} onClick={() => set({ focus: 'all' })} />
       </KpiGrid>
       <Card pad={false} title="Inflow by group and client" subtitle={f.forecast ? 'Forecast amounts in italics (+)' : undefined}
-        right={<button className="text-xs font-medium text-brand-600 hover:underline" onClick={() => ex.setAll(tree.map((g) => g.key))}>Expand all</button>}>
+        right={<ExpandControls onExpand={() => ex.setAll(tree.flatMap((g) => [g.key, ...g.clients.map((c) => `${g.key}|${c.key}`)]))} onCollapse={ex.clear} />}>
         {tree.length ? (
           <TableWrap max={680}>
             <table className="tbl">
@@ -362,7 +360,7 @@ export function CashInflow() {
               <tbody>
                 {tree.map((g) => (
                   <Fragment key={g.key}>
-                    <tr className="bg-slate-50/80">
+                    <tr {...toggleRow(ex, g.key, 'bg-slate-50/80')}>
                       <td><Expander open={ex.has(g.key)} onClick={() => ex.toggle(g.key)}><GroupTag group={g.key} /></Expander></td>
                       <td className="r font-semibold">{v(g.overdue, g.overdueF)}</td>
                       {g.cols.map((x, i) => <td key={i} className={clsx('r font-semibold', d.cols[i].isPast && 'text-ink-4')}>{v(x, g.colsF[i])}</td>)}
@@ -372,7 +370,7 @@ export function CashInflow() {
                       const ck = `${g.key}|${c.key}`
                       return (
                         <Fragment key={ck}>
-                          <tr>
+                          <tr {...toggleRow(ex, ck)}>
                             <td><Expander depth={1} open={ex.has(ck)} onClick={() => ex.toggle(ck)}><span className="max-w-60 truncate text-ink-2" title={c.key}>{c.key}</span></Expander></td>
                             <td className="r">{v(c.overdue, c.overdueF)}</td>
                             {c.cols.map((x, i) => <td key={i} className="r">{v(x, c.colsF[i])}</td>)}

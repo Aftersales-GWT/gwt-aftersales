@@ -2,7 +2,7 @@ import clsx from 'clsx'
 import { AlarmClock, ArrowDownRight, ArrowRight, ArrowUpRight, CalendarCheck2, CalendarClock, CalendarX2, FastForward, FileCheck2, FileWarning, HandCoins, Hourglass, Landmark, StickyNote, Timer, TrendingDown, TrendingUp, Users, Wallet } from 'lucide-react'
 import { Fragment, useMemo } from 'react'
 import { BarCard, HBarList, Sparkline } from '../components/charts'
-import { Badge, Card, Empty, Expander, Field, FilterBar, GroupChips, GroupTag, Kpi, KpiGrid, Page, Segmented, Select, TableWrap, Toggle, groupOptions, monthOptions, useExpand, yearOptions, type Tone } from '../components/ui'
+import { Badge, Card, Empty, ExpandControls, Expander, Field, FilterBar, GroupChips, GroupTag, Kpi, KpiGrid, Page, Segmented, Select, TableWrap, Toggle, groupOptions, linkRow, monthOptions, toggleRow, useExpand, yearOptions, type Tone } from '../components/ui'
 import { AGING_BUCKETS, arRecovery, invoicePlan, latePayers, paymentTarget, rcOverview, type PvaResult, type Trend } from '../calc/finance'
 import { MONTHS, groupColor, hasText } from '../lib/constants'
 import { aed, date, money, pct, plural } from '../lib/format'
@@ -41,20 +41,20 @@ export function RcOverview() {
         onSelect={(r, s) => s === 'payColl'
           ? go('paymentTracking', trackPatch({ grp: String(r.group), year: yr, status: 'closed' }), '/finance/payments')
           : go('invoiceTracking', trackPatch({ grp: String(r.group), year: yr, status: 'closed' }), '/finance/invoices')} />
-      <Card title="By group and client" pad={false} right={<button className="text-xs font-medium text-brand-600 hover:underline" onClick={() => ex.setAll(d.groups.map((g) => g.name))}>Expand all</button>}>
+      <Card title="By group and client" subtitle="Click a client to see their receivables" pad={false} right={<ExpandControls onExpand={() => ex.setAll(d.groups.map((g) => g.name))} onCollapse={ex.clear} />}>
         <TableWrap max={640}>
           <table className="tbl">
             <thead><tr><th>Group / client</th><th className="r">Invoice raised</th><th className="r">Payment collected</th><th className="r">Balance</th><th className="r">Overdue</th><th className="r">Not due</th><th className="r">Max days overdue</th></tr></thead>
             <tbody>
               {d.groups.map((g) => (
                 <Fragment key={g.name}>
-                  <tr className="bg-slate-50/80">
+                  <tr {...toggleRow(ex, g.name, 'bg-slate-50/80')}>
                     <td><Expander open={ex.has(g.name)} onClick={() => ex.toggle(g.name)}><GroupTag group={g.name} /><span className="text-xs text-ink-3">({g.clients.length})</span></Expander></td>
                     <td className="r font-semibold">{money(g.invRaised)}</td><td className="r font-semibold">{money(g.payColl)}</td><td className="r font-semibold">{money(g.balance)}</td>
                     <td className="r font-semibold">{money(g.payDue)}</td><td className="r">{money(g.notDue)}</td><td className="r">{g.maxDaysOD || '–'}</td>
                   </tr>
                   {ex.has(g.name) && g.clients.map((c) => (
-                    <tr key={c.name}>
+                    <tr key={c.name} {...linkRow(() => go('ar', { group: g.name, status: 'all', aging: 'all', grade: 'all', notesOnly: false, client: c.name }, '/finance/ar'), `Open AR & Recovery for ${c.name}`)}>
                       <td className="max-w-72 truncate pl-12 text-ink-2" title={c.name}>{c.name}</td>
                       <td className="r">{money(c.invRaised)}</td><td className="r">{money(c.payColl)}</td><td className="r">{money(c.balance)}</td>
                       <td className="r">{c.payDue ? <span className="font-medium text-red-700">{money(c.payDue)}</span> : '–'}</td><td className="r">{money(c.notDue)}</td>
@@ -117,7 +117,7 @@ export function ArRecovery() {
       </div>
 
       <Card title={`${plural(d.clients.length, 'client')} · ${aed(d.grand)}`} subtitle={`${d.overdueCount} overdue · ${d.notDueCount} not due`} pad={false}
-        right={<button className="text-xs font-medium text-brand-600 hover:underline" onClick={() => ex.setAll(d.clients.map((c) => c.client))}>Expand all</button>}>
+        right={<ExpandControls onExpand={() => ex.setAll(d.clients.map((c) => c.client))} onCollapse={ex.clear} />}>
         {d.clients.length ? (
           <TableWrap max={720}>
             <table className="tbl">
@@ -125,7 +125,7 @@ export function ArRecovery() {
               <tbody>
                 {d.clients.map((c) => (
                   <Fragment key={c.client}>
-                    <tr className="bg-slate-50/80">
+                    <tr {...toggleRow(ex, c.client, 'bg-slate-50/80')}>
                       <td><Expander open={ex.has(c.client)} onClick={() => ex.toggle(c.client)}><span className="font-medium">{c.client}</span><span className="text-xs text-ink-3">({c.rows.length})</span></Expander></td>
                       <td>{c.grade !== '–' ? <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[11px] font-semibold">{c.grade}</span> : <span className="text-ink-4">–</span>}</td>
                       <td colSpan={2} className="text-xs text-ink-3">{c.creditDays} credit days</td>
@@ -170,6 +170,7 @@ export function LatePayers() {
   const late = useData((s) => s.late)
   const [f, set, reset] = usePageFilters('late')
   const d = useMemo(() => latePayers(late, f), [late, f])
+  const go = useGo()
   return (
     <Page title="Late Payers" subtitle="Derived live from invoices paid after their Payment Due Date">
       <FilterBar onReset={reset}>
@@ -185,7 +186,7 @@ export function LatePayers() {
         <Kpi label="Improving" value={d.improving} icon={ArrowDownRight} tone="good" sub="Recent payments sooner" selected={f.trend === 'better'} onClick={() => set({ trend: f.trend === 'better' ? 'all' : 'better' })} />
       </KpiGrid>
       <div className="grid gap-4">
-        <Card title="Clients" pad={false}>
+        <Card title="Clients" subtitle="Click a client to see what they still owe" pad={false}>
           {d.clients.length ? (
             <TableWrap max={640}>
               <table className="tbl">
@@ -195,7 +196,7 @@ export function LatePayers() {
                     const t = TREND[c.trend]
                     const risk: Tone = c.avg > 90 ? 'critical' : c.avg > 30 ? 'warning' : 'good'
                     return (
-                      <tr key={c.name} id={`late-${c.name}`} className="scroll-mt-24">
+                      <tr key={c.name} id={`late-${c.name}`} {...linkRow(() => go('ar', { group: f.group, status: 'all', aging: 'all', grade: 'all', notesOnly: false, client: c.name }, '/finance/ar'), `Open AR & Recovery for ${c.name}`, 'scroll-mt-24')}>
                         <td className="max-w-64 truncate font-medium" title={c.name}>{c.name}<div className="text-xs font-normal text-ink-3">{c.creditDays} credit days</div></td>
                         <td><GroupTag group={c.group} /></td>
                         <td className="r">{c.count}</td>
@@ -252,13 +253,15 @@ function PvaTable({ d: full, planLabel, actLabel, tagBadges, tag = 'all' }: { d:
   }, [full, tag])
   if (!d.groups.length) return <Empty title="No data for this selection" />
   return (
+    <>
+    <ExpandControls className="justify-end px-4 pt-2" onExpand={() => ex.setAll(d.groups.map((g) => g.group))} onCollapse={ex.clear} />
     <TableWrap max={640}>
       <table className="tbl">
         <thead><tr><th>Group / client</th><th className="r">{planLabel}</th><th className="r">#</th><th className="r">{actLabel}</th><th className="r">#</th><th className="r">Variance</th><th className="r">Achieved</th><th>Flags</th></tr></thead>
         <tbody>
           {d.groups.map((g) => (
             <Fragment key={g.group}>
-              <tr className="bg-slate-50/80">
+              <tr {...toggleRow(ex, g.group, 'bg-slate-50/80')}>
                 <td><Expander open={ex.has(g.group)} onClick={() => ex.toggle(g.group)}><GroupTag group={g.group} /><span className="text-xs text-ink-3">({g.clients.length})</span></Expander></td>
                 <td className="r font-semibold">{money(g.plan)}</td><td className="r text-ink-3">{g.planCnt}</td>
                 <td className="r font-semibold">{money(g.actual)}</td><td className="r text-ink-3">{g.actCnt}</td>
@@ -285,6 +288,7 @@ function PvaTable({ d: full, planLabel, actLabel, tagBadges, tag = 'all' }: { d:
         <tfoot><tr><td>Total</td><td className="r">{money(d.total.plan)}</td><td className="r">{d.total.planCnt}</td><td className="r">{money(d.total.actual)}</td><td className="r">{d.total.actCnt}</td><td className="r">{money(d.total.actual - d.total.plan)}</td><td className="r">{pct(d.total.actual, d.total.plan)}</td><td /></tr></tfoot>
       </table>
     </TableWrap>
+    </>
   )
 }
 

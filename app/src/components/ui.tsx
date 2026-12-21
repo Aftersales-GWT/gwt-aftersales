@@ -240,10 +240,32 @@ export function Button({ children, onClick, variant = 'secondary', icon: Icon, d
 /** Expandable row trigger for tree tables. */
 export function Expander({ open, onClick, children, depth = 0 }: { open: boolean; onClick: () => void; children: ReactNode; depth?: number }) {
   return (
-    <button onClick={onClick} className="flex min-w-0 items-center gap-1.5 text-left" style={{ paddingLeft: depth * 20 }}>
+    <button onClick={(e) => { e.stopPropagation(); onClick() }} className="flex min-w-0 items-center gap-1.5 text-left" style={{ paddingLeft: depth * 20 }}>
       {open ? <ChevronDown className="size-4 shrink-0 text-ink-4" /> : <ChevronRight className="size-4 shrink-0 text-ink-4" />}
       {children}
     </button>
+  )
+}
+
+/** Row classes for a table row you can click anywhere on. */
+export const ROW_CLICK = 'cursor-pointer hover:bg-brand-50/60'
+
+/** Props for a tree row that opens / closes when clicked anywhere. */
+export const toggleRow = (ex: { toggle: (k: string) => void }, k: string, className?: string) => ({
+  className: clsx(className, ROW_CLICK),
+  onClick: () => ex.toggle(k),
+})
+
+/** Props for a row that opens another page when clicked anywhere. */
+export const linkRow = (onClick: () => void, title: string, className?: string) => ({ className: clsx(className, ROW_CLICK), onClick, title })
+
+/** "Expand all · Collapse all" links for tree tables. */
+export function ExpandControls({ onExpand, onCollapse, className }: { onExpand: () => void; onCollapse: () => void; className?: string }) {
+  return (
+    <div className={clsx('no-print flex items-center gap-3 text-xs font-medium text-brand-600', className)}>
+      <button className="hover:underline" onClick={onExpand}>Expand all</button>
+      <button className="hover:underline" onClick={onCollapse}>Collapse all</button>
+    </div>
   )
 }
 

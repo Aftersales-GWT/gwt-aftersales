@@ -1,6 +1,6 @@
 import { AlertOctagon, Lightbulb, ListTodo } from 'lucide-react'
 import { Fragment, useMemo } from 'react'
-import { Badge, Card, Empty, Expander, Field, Flow, FlowArrow, FlowCard, FilterBar, GroupChips, GroupTag, Kpi, KpiGrid, Page, Progress, Segmented, Select, TableWrap, Toggle, monthOptions, useExpand, type Tone } from '../components/ui'
+import { Badge, Card, Empty, ExpandControls, Expander, Field, Flow, FlowArrow, FlowCard, FilterBar, GroupChips, GroupTag, Kpi, KpiGrid, Page, Progress, Segmented, Select, TableWrap, Toggle, monthOptions, toggleRow, useExpand, type Tone } from '../components/ui'
 import { siteReport, isSiteDone } from '../calc/misc'
 import { delayDays, orderStatus } from '../calc/orders'
 import { hasText } from '../lib/constants'
@@ -44,7 +44,10 @@ export function OrderStatus() {
   const people = useSalesPeople()
   const d = useMemo(() => orderStatus(orders, f), [orders, f])
   const ex = useExpand()
-  const open = (k: string) => ex.has(k) || d.clients.length <= 3
+  // Three clients or fewer start open; a click flips that
+  const auto = d.clients.length <= 3
+  const open = (k: string) => ex.has(k) !== auto
+  const keys = d.clients.map((c) => c.client)
 
   return (
     <Page title="Order Status" subtitle="Number and value of orders by status. Click a card to show those orders below.">
@@ -55,6 +58,7 @@ export function OrderStatus() {
         <Field label="Status"><Segmented value={f.status} onChange={(v) => set({ status: v })} options={ORDER_STATUSES} /></Field>
         <Field label="Sort"><Select value={f.sort} onChange={(v) => set({ sort: v })} options={[{ value: 'value', label: 'Value' }, { value: 'pct', label: 'Completion' }, { value: 'date', label: 'End date' }, { value: 'client', label: 'Client' }]} /></Field>
         <Field label=" "><Toggle checked={f.challengesOnly} onChange={(v) => set({ challengesOnly: v })} label="With challenges only" /></Field>
+        {f.client && <Field label="Client"><button onClick={() => set({ client: '' })} title="Show all clients" className="inline-flex h-9 max-w-64 items-center gap-1.5 rounded-md bg-brand-50 px-3 text-sm font-medium text-brand-600 hover:bg-brand-50/70"><span className="truncate">{f.client}</span><span aria-hidden>✕</span></button></Field>}
       </FilterBar>
 
       <Flow>
@@ -71,7 +75,7 @@ export function OrderStatus() {
         title={`${plural(d.rows.length, 'order')} · ${plural(d.clients.length, 'client')}`}
         subtitle={`${d.inProgress} in progress · ${d.inPayment} in payment`}
         pad={false}
-        right={<button className="text-xs font-medium text-brand-600 hover:underline" onClick={() => ex.setAll(d.clients.map((c) => c.client))}>Expand all</button>}
+        right={<ExpandControls onExpand={() => (auto ? ex.clear() : ex.setAll(keys))} onCollapse={() => (auto ? ex.setAll(keys) : ex.clear())} />}
       >
         {d.clients.length ? (
           <TableWrap max={720}>
@@ -80,7 +84,7 @@ export function OrderStatus() {
               <tbody>
                 {d.clients.map((c) => (
                   <Fragment key={c.client}>
-                    <tr className="bg-slate-50/60">
+                    <tr {...toggleRow(ex, c.client, 'bg-slate-50/60')}>
                       <td colSpan={8}><Expander open={open(c.client)} onClick={() => ex.toggle(c.client)}><span className="font-medium">{c.client}</span><span className="text-xs text-ink-3">({c.orders.length})</span></Expander></td>
                       <td className="r font-semibold">{money(c.total)}</td>
                     </tr>

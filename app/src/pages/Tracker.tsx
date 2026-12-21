@@ -1,7 +1,7 @@
 import clsx from 'clsx'
 import { CalendarCheck, CalendarDays, FileText, LayoutGrid, List, Percent, Send, Trophy, Workflow, XCircle } from 'lucide-react'
 import { useMemo } from 'react'
-import { Badge, Card, Empty, Field, FilterBar, Kpi, KpiGrid, Page, Segmented, Select, TableWrap, monthOptions } from '../components/ui'
+import { Badge, Card, Empty, ExpandControls, Expander, Field, FilterBar, Kpi, KpiGrid, Page, Segmented, Select, TableWrap, monthOptions, toggleRow, useExpand } from '../components/ui'
 import { TRACKER_PERIODS, TRACKER_STAGES, effStage, fieldTracker, overdueFlag } from '../calc/misc'
 import { aed, plural, shortDate } from '../lib/format'
 import type { Lead } from '../lib/types'
@@ -37,6 +37,9 @@ export function FieldTracker() {
   const pick = (keys: string[]) => set({ stages: only(keys) ? [] : keys })
   // Date cards: leads whose visit / report / proposal date falls in the selected period
   const byDate = (field: string) => ({ selected: f.dateField === field, onClick: () => set({ dateField: f.dateField === field ? '' : field }) })
+  // List view: stage rows start open (`shut` holds the closed ones); a lead row opens to show its full text
+  const shut = useExpand()
+  const full = useExpand()
   const toggleStage = (s: string) => set({ stages: f.stages.includes(s) ? f.stages.filter((x) => x !== s) : [...f.stages, s] })
 
   return (
@@ -98,7 +101,8 @@ export function FieldTracker() {
           ))}
         </div>
       ) : (
-        <Card title={`${plural(d.rows.length, 'lead')} · ${aed(d.total)}`} pad={false}>
+        <Card title={`${plural(d.rows.length, 'lead')} · ${aed(d.total)}`} subtitle="Click a lead to see its full scope and remarks" pad={false}
+          right={<ExpandControls onExpand={shut.clear} onCollapse={() => shut.setAll([...d.stages.map((s) => s.key), 'other'])} />}>
           {d.rows.length ? (
             <TableWrap max={720}>
               <table className="tbl">
@@ -107,22 +111,25 @@ export function FieldTracker() {
                   {[...d.stages.map((s) => ({ key: s.key, label: s.label, rows: s.rows, value: s.value })), { key: 'other', label: 'Other status', rows: d.other, value: d.other.reduce((a, r) => a + r.amount, 0) }]
                     .filter((s) => s.rows.length)
                     .map((s) => [
-                      <tr key={s.key} className="bg-slate-50/80">
-                        <td colSpan={6}><span className="inline-flex items-center gap-2 font-semibold"><span className="size-2.5 rounded-full" style={{ background: STAGE_COLOR[s.key] ?? '#94a3b8' }} />{s.label}<span className="text-xs font-normal text-ink-3">({s.rows.length})</span></span></td>
+                      <tr key={s.key} {...toggleRow(shut, s.key, 'bg-slate-50/80')}>
+                        <td colSpan={6}><Expander open={!shut.has(s.key)} onClick={() => shut.toggle(s.key)}><span className="inline-flex items-center gap-2 font-semibold"><span className="size-2.5 rounded-full" style={{ background: STAGE_COLOR[s.key] ?? '#94a3b8' }} />{s.label}<span className="text-xs font-normal text-ink-3">({s.rows.length})</span></span></Expander></td>
                         <td className="r font-semibold">{aed(s.value)}</td><td />
                       </tr>,
-                      ...s.rows.map((r, i) => (
-                        <tr key={`${s.key}-${i}`}>
-                          <td className="max-w-56 truncate pl-8 font-medium" title={r.client}>{r.client || '—'}</td>
+                      ...(shut.has(s.key) ? [] : s.rows).map((r, i) => {
+                        const k = `${s.key}-${i}`, o = full.has(k)
+                        return (
+                        <tr key={k} {...toggleRow(full, k, o ? 'bg-brand-50/40' : undefined)}>
+                          <td className={clsx('max-w-56 pl-8 font-medium', !o && 'truncate')} title={r.client}>{r.client || '—'}</td>
                           <td className="text-ink-3">{r.jobNum || '—'}</td>
-                          <td className="max-w-xs truncate text-ink-2" title={r.scope}>{r.scope || '—'}</td>
+                          <td className={clsx('max-w-xs text-ink-2', !o && 'truncate')} title={r.scope}>{r.scope || '—'}</td>
                           <td className="whitespace-nowrap text-ink-2">{shortDate(r.svPlanned)}</td>
                           <td className="whitespace-nowrap text-ink-2">{shortDate(r.svCompleted)}</td>
                           <td className="whitespace-nowrap text-ink-2">{shortDate(r.proposalDate)}</td>
                           <td className="r">{aed(r.amount)}</td>
                           <td className="max-w-xs"><div className="flex flex-col items-start gap-1"><Flag r={r} />{r.remarks && <span className="text-xs text-ink-3">{r.remarks}</span>}{s.key === 'other' && <span className="text-xs text-ink-4">{effStage(r) || 'No status'}</span>}</div></td>
                         </tr>
-                      )),
+                        )
+                      }),
                     ])}
                 </tbody>
               </table>

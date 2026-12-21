@@ -26,7 +26,7 @@ export const defaultFilters = {
   rc: { period: 'all', year: THIS_YEAR, group: 'all' },
   ar: { group: 'all', status: 'all', aging: 'all', grade: 'all', sort: 'outstanding', notesOnly: false, client: '' },
   site: { month: 'all', risk: 'all', status: 'all' },
-  orders: { group: 'all', year: THIS_YEAR, status: 'active', sales: 'all', sort: 'value', challengesOnly: false },
+  orders: { group: 'all', year: THIS_YEAR, status: 'active', sales: 'all', sort: 'value', challengesOnly: false, client: '' },
   late: { group: 'all', min: '1', sort: 'avgDays', trend: 'all' },
   invPlan: { year: THIS_YEAR, month: 'all', till: false, group: 'all', chart: true, tag: 'all' },
   payTarget: { year: THIS_YEAR, month: 'all', till: false, group: 'all', chart: true },

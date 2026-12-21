@@ -33,7 +33,7 @@ export function delayDays(r: Order): number | null {
 }
 
 export function orderStatus(orders: Order[], f: F) {
-  const base = ordersBase(orders, f, f.group)
+  const base = ordersBase(orders, f, f.group).filter((r) => !f.client || r.client === f.client)
   const rows = base.filter((r) => statusMatches(r, f.status))
 
   const sorted = [...rows]

@@ -1,7 +1,7 @@
 import { AlertTriangle, BarChart3, Ban, Banknote, CheckCheck, ClipboardList, Globe, HandCoins, Lightbulb, ListChecks, Mic, PhoneOff, Search, Target, Timer, Wallet } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { BarCard, HBarList } from '../components/charts'
-import { Badge, Card, Empty, Field, FilterBar, GroupTag, Kpi, KpiGrid, Page, Select, TableWrap, groupOptions, monthOptions, yearOptions } from '../components/ui'
+import { Badge, Card, Empty, Field, FilterBar, GroupTag, Kpi, KpiGrid, Page, Select, TableWrap, groupOptions, linkRow, monthOptions, yearOptions } from '../components/ui'
 import { dashboard } from '../calc/misc'
 import { delayDays } from '../calc/orders'
 import { MONTHS, groupColor } from '../lib/constants'
@@ -46,7 +46,7 @@ export function Dashboard() {
         <Kpi hint="Open Payment Tracking: collected items" onClick={() => go('paymentTracking', { ...track, status: 'closed' }, '/finance/payments')} label="Total collected" value={aed(k.totalColl)} sub={`${k.collRate}% collection rate`} tone={k.collRate >= 80 ? 'good' : 'warning'} icon={HandCoins} />
         <Kpi hint="Open AR & Recovery: all outstanding" onClick={() => go('ar', { group: f.group, status: 'all', aging: 'all', client: '' }, '/finance/ar')} label="Outstanding AR" value={aed(k.totalOut)} sub={`${k.openInvCount} open invoices`} icon={Wallet} />
         <Kpi hint="Open AR & Recovery: overdue more than 30 days" onClick={() => go('ar', { group: f.group, status: 'all', aging: 'gt30', client: '' }, '/finance/ar')} label="Overdue > 30 days" value={aed(k.od30)} sub={`${k.odPct}% of AR`} tone={k.odPct > 50 ? 'critical' : k.odPct > 25 ? 'warning' : 'good'} icon={AlertTriangle} />
-        <Kpi hint="Open Order Status: active orders" onClick={() => go('orders', { group: f.group, year: f.year, status: 'active' }, '/ops/orders')} label="Open orders" value={k.openOrders} sub={`${k.delayed} delayed`} tone={k.delayed ? 'serious' : 'good'} icon={ClipboardList} />
+        <Kpi hint="Open Order Status: active orders" onClick={() => go('orders', { group: f.group, year: f.year, status: 'active', client: '' }, '/ops/orders')} label="Open orders" value={k.openOrders} sub={`${k.delayed} delayed`} tone={k.delayed ? 'serious' : 'good'} icon={ClipboardList} />
         <Kpi hint="Open Invoice Plan vs Actual" onClick={() => go('invPlan', { group: f.group, year: f.year, month: f.month, till: false }, '/finance/inv-plan')} label="Invoice achievement" value={k.invAch === null ? '–' : `${k.invAch}%`} sub={k.invAch === null ? 'No plan data' : k.invAch >= 100 ? 'On track' : 'Below plan'} tone={k.invAch === null ? undefined : k.invAch >= 100 ? 'good' : k.invAch >= 80 ? 'warning' : 'critical'} icon={Target} />
       </KpiGrid>
 
@@ -80,7 +80,7 @@ export function Dashboard() {
           <HBarList fmt={aed} items={d.aging.map((a, i) => ({ key: a.label, label: a.label, value: a.amt, color: AGING_RAMP[i], sub: `${a.pct}%`, hint: `Open AR & Recovery: ${a.label}`, onClick: () => go('ar', { group: f.group, status: 'all', aging: DASH_AGING_KEYS[i], client: '' }, '/finance/ar') }))} />
         </Card>
         <Card title="Order pipeline" subtitle={plural(d.orderCount, 'order')}>
-          <HBarList fmt={(v) => String(v)} items={d.pipeline.map((p, i) => ({ key: p.label, label: p.label, value: p.value, hint: `Open Order Status: ${p.label.toLowerCase()}`, onClick: () => go('orders', { group: f.group, year: f.year, status: PIPE_STATUS[i] }, '/ops/orders') }))} />
+          <HBarList fmt={(v) => String(v)} items={d.pipeline.map((p, i) => ({ key: p.label, label: p.label, value: p.value, hint: `Open Order Status: ${p.label.toLowerCase()}`, onClick: () => go('orders', { group: f.group, year: f.year, status: PIPE_STATUS[i], client: '' }, '/ops/orders') }))} />
         </Card>
         <Card title="Top late payers" subtitle="Overdue amount by client">
           <HBarList fmt={aed} empty="No overdue invoices" items={d.topLate.map((c) => ({ key: c.name, label: <span title={c.name}>{c.name}</span>, value: c.amt, sub: `${c.maxDays}d`, hint: `Open AR & Recovery for ${c.name}`, onClick: () => go('ar', { group: f.group, status: 'Overdue', aging: 'all', grade: 'all', notesOnly: false, client: c.name }, '/finance/ar') }))} />
@@ -99,7 +99,7 @@ export function Dashboard() {
                 {d.orderRows.slice(0, 25).map((r, i) => {
                   const dd = delayDays(r)
                   return (
-                    <tr key={i}>
+                    <tr key={i} {...(r.client ? linkRow(() => go('orders', { client: r.client, group: 'all', year: f.year, status: 'all', sales: 'all', challengesOnly: false }, '/ops/orders'), `Open Order Status for ${r.client}`) : {})}>
                       <td className="max-w-56 truncate font-medium" title={r.client}>{r.client || '—'}</td>
                       <td className="text-ink-3">{r.proj || '—'}</td>
                       <td><GroupTag group={r.group} /></td>

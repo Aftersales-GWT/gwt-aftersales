@@ -1,7 +1,7 @@
 import { CheckCircle2, ClipboardList, FileCheck2, FileClock, Hash, Layers, Trophy, XCircle } from 'lucide-react'
 import { Fragment, useMemo } from 'react'
 import { BarCard } from '../components/charts'
-import { Badge, Card, Empty, Expander, Field, FilterBar, GroupChips, GroupTag, Kpi, KpiGrid, Page, Segmented, Select, TableWrap, Toggle, monthOptions, useExpand, yearOptions } from '../components/ui'
+import { Badge, Card, Empty, ExpandControls, Expander, Field, FilterBar, GroupChips, GroupTag, Kpi, KpiGrid, Page, Segmented, Select, TableWrap, Toggle, linkRow, monthOptions, toggleRow, useExpand, yearOptions } from '../components/ui'
 import { PIPELINE_STAGES, normStage, orderPipeline, salesGroupCounts, salesHistory, salesOverview } from '../calc/sales'
 import { MONTHS, groupColor } from '../lib/constants'
 import { aed, date, money, pct, plural } from '../lib/format'
@@ -18,7 +18,7 @@ export function SalesOverview() {
   const d = useMemo(() => salesOverview(orders, invoices, f), [orders, invoices, f])
   const counts = useMemo(() => salesGroupCounts(orders, f), [orders, f])
   const go = useGo()
-  const toOrders = () => go('orders', { group: f.group, year: f.year, status: 'all' }, '/ops/orders')
+  const toOrders = () => go('orders', { group: f.group, year: f.year, status: 'all', client: '' }, '/ops/orders')
   const ex = useExpand()
   const momData = d.momRows.map((r) => {
     const [y, m] = r.key.split('-')
@@ -53,14 +53,14 @@ export function SalesOverview() {
       </div>
 
       <Card title="By group" subtitle="Click a group to see its clients" pad={false}
-        right={<button className="text-xs font-medium text-brand-600 hover:underline" onClick={() => ex.setAll(d.table.map((t) => t.group))}>Expand all</button>}>
+        right={<ExpandControls onExpand={() => ex.setAll(d.table.map((t) => t.group))} onCollapse={ex.clear} />}>
         <TableWrap>
           <table className="tbl">
             <thead><tr><th>Group / client</th><th className="r">Orders</th><th className="r">Order value</th><th className="r">Invoice plan</th><th className="r">Avg / month</th><th className="r">Invoices raised</th><th className="r">Raised vs plan</th></tr></thead>
             <tbody>
               {d.table.map((g) => (
                 <Fragment key={g.group}>
-                  <tr className="bg-slate-50/60">
+                  <tr {...toggleRow(ex, g.group, 'bg-slate-50/60')}>
                     <td><Expander open={ex.has(g.group)} onClick={() => ex.toggle(g.group)}><GroupTag group={g.group} /></Expander></td>
                     <td className="r font-semibold">{g.received}</td>
                     <td className="r font-semibold">{money(g.orderVal)}</td>
@@ -70,7 +70,7 @@ export function SalesOverview() {
                     <td className="r">{pct(g.invRaised, g.invPlan)}</td>
                   </tr>
                   {ex.has(g.group) && (g.clients.length ? g.clients.map((c) => (
-                    <tr key={c.client}>
+                    <tr key={c.client} {...(c.client ? linkRow(() => go('orders', { client: c.client, group: 'all', year: f.year, status: 'all', sales: 'all', challengesOnly: false }, '/ops/orders'), `Open Order Status for ${c.client}`) : {})}>
                       <td className="pl-12 text-ink-2">{c.client || '—'}</td>
                       <td className="r text-ink-2">{c.count}</td>
                       <td className="r text-ink-2">{money(c.value)}</td>
@@ -109,7 +109,7 @@ export function SalesHistory() {
       <BarCard title="Order value by year" subtitle="Stacked by group · click a bar to open that year in Sales Overview" data={chart} xKey="year" xLabel="Year" series={groupSeries(d.rows.map((r) => r.group))} stacked fmt={aed} height={240}
         hint="Click to open this year in Sales Overview"
         onSelect={(r, s) => go('salesOverview', { year: String(r.year), group: s ?? f.group, month: 'all', till: false }, '/sales')} />
-      <Card title="By group and client" pad={false}>
+      <Card title="By group and client" pad={false} right={<ExpandControls onExpand={() => ex.setAll(d.rows.map((r) => r.group))} onCollapse={ex.clear} />}>
         <TableWrap>
           <table className="tbl">
             <thead>
@@ -119,12 +119,12 @@ export function SalesHistory() {
             <tbody>
               {d.rows.map((g) => (
                 <Fragment key={g.group}>
-                  <tr className="bg-slate-50/60">
+                  <tr {...toggleRow(ex, g.group, 'bg-slate-50/60')}>
                     <td><Expander open={ex.has(g.group)} onClick={() => ex.toggle(g.group)}><GroupTag group={g.group} /></Expander></td>
                     {g.years.map((c, i) => <Fragment key={i}><td className="r border-l border-slate-100 font-semibold">{c.count || '–'}</td><td className="r font-semibold">{aed(c.value)}</td><td className="r">{aed(c.invoiced)}</td></Fragment>)}
                   </tr>
                   {ex.has(g.group) && g.clients.map((c) => (
-                    <tr key={c.client}>
+                    <tr key={c.client} {...(c.client ? linkRow(() => go('orders', { client: c.client, group: 'all', year: 'all', status: 'all', sales: 'all', challengesOnly: false }, '/ops/orders'), `Open Order Status for ${c.client}`) : {})}>
                       <td className="max-w-72 truncate pl-12 text-ink-2" title={c.client}>{c.client || '—'}</td>
                       {c.years.map((y, i) => <Fragment key={i}><td className="r border-l border-slate-100 text-ink-2">{y.count || '–'}</td><td className="r text-ink-2">{aed(y.value)}</td><td className="r text-ink-3">{aed(y.invoiced)}</td></Fragment>)}
                     </tr>
@@ -169,7 +169,7 @@ export function OrderPipeline() {
         </Field>
       </FilterBar>
       <Card title={`${plural(d.rows.length, 'item')} · ${aed(d.total)}`} pad={false}
-        right={<button className="text-xs font-medium text-brand-600 hover:underline" onClick={() => ex.setAll(d.clients.map((c) => c.client))}>Expand all</button>}>
+        right={<ExpandControls onExpand={() => ex.setAll(d.clients.map((c) => c.client))} onCollapse={ex.clear} />}>
         {d.clients.length ? (
           <TableWrap max={640}>
             <table className="tbl">
@@ -177,7 +177,7 @@ export function OrderPipeline() {
               <tbody>
                 {d.clients.map((c) => (
                   <Fragment key={c.client}>
-                    <tr className="bg-slate-50/60">
+                    <tr {...toggleRow(ex, c.client, 'bg-slate-50/60')}>
                       <td colSpan={4}><Expander open={ex.has(c.client)} onClick={() => ex.toggle(c.client)}><span className="font-medium">{c.client || '—'}</span><span className="text-xs text-ink-3">({c.jobs.length})</span></Expander></td>
                       <td className="r font-semibold">{aed(c.total)}</td><td />
                     </tr>
