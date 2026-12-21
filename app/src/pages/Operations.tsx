@@ -14,7 +14,7 @@ import { usePageFilters } from '../store/filters'
 
 const NAVY = '#0b2545'
 /** Status cards after "Orders booked" (categorical slots in fixed order; status colours stay reserved). */
-const ORDER_FLOW = [
+export const ORDER_FLOW = [
   { key: 'closed', label: 'Closed', color: '#257de0' },
   { key: 'payment', label: 'Payment', color: '#f47230' },
   { key: 'inprogress', label: 'In progress', color: '#00b894' },
