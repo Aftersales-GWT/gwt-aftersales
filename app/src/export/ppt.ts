@@ -278,8 +278,8 @@ export async function exportPpt() {
     }
   }
 
-  /* ── Contract Renewals ─────────────────────────────────────────────── */
-  {
+  /* ── Contract Renewals (last in the Action Centre deck, as in its menu) ── */
+  const renewalsSlide = () => {
     const f = F.renewals
     const rows = renewals(data.orders, f)
     const unranged = renewals(data.orders, { ...f, range: 'all' })
@@ -296,6 +296,7 @@ export async function exportPpt() {
       [tot('Total', 'left'), tot(''), tot(''), tot(''), tot(''), tot(''), tot(money(val(rows))), tot('')],
     ], 2.25, [3.3, 1.6, 0.9, 1.2, 1.2, 1.4, 1.53, 1.2])
   }
+  if (!LOCKED) renewalsSlide()
 
   if (!LOCKED) {
     /* ── Order Status ────────────────────────────────────────────────── */
@@ -405,6 +406,8 @@ export async function exportPpt() {
       [tot('Total', 'left'), tot(amt(d.total.overdue, d.total.overdueF)), ...d.total.cols.map((x, i) => tot(amt(x, d.total.colsF[i]))), tot(money(d.totalSum))],
     ], 2.25, [2.6, ...Array(d.cols.length + 2).fill(w)])
   }
+
+  if (LOCKED) renewalsSlide()
 
   if (!LOCKED) {
     /* ── R&C Overview ────────────────────────────────────────────────── */

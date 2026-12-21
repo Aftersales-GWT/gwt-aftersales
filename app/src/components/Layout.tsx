@@ -168,15 +168,12 @@ export function Layout({ children, onExport, exporting }: { children: ReactNode;
             {panel && <DataPanel onClose={() => setPanel(false)} />}
           </div>
           <button className={barBtn} onClick={() => load()} disabled={loading} title="Reload data from the sheets"><RefreshCw className="size-4" /><span className="hidden 2xl:inline">Refresh</span></button>
-          {!LOCKED && (
-            <>
-              <button className={barBtn} onClick={() => window.print()} title="Print or save this page as PDF"><Printer className="size-4" /><span className="hidden 2xl:inline">Print</span></button>
-              <button onClick={onExport} disabled={exporting || loading} className="ml-1 inline-flex h-8 items-center gap-1.5 rounded-lg bg-white px-3 text-[13px] font-semibold text-navy-900 hover:bg-slate-100 disabled:opacity-60">
-                {exporting ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />}
-                <span className="hidden sm:inline">{exporting ? 'Exporting…' : 'Export PPT'}</span>
-              </button>
-            </>
-          )}
+          {!LOCKED && <button className={barBtn} onClick={() => window.print()} title="Print or save this page as PDF"><Printer className="size-4" /><span className="hidden 2xl:inline">Print</span></button>}
+          {/* In the Action Centre view the deck holds only the Action Centre pages */}
+          <button onClick={onExport} disabled={exporting || loading} title={LOCKED ? 'Download the Action Centre pages as PowerPoint' : 'Download every page as PowerPoint'} className="ml-1 inline-flex h-8 items-center gap-1.5 rounded-lg bg-white px-3 text-[13px] font-semibold text-navy-900 hover:bg-slate-100 disabled:opacity-60">
+            {exporting ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />}
+            <span className="hidden sm:inline">{exporting ? 'Exporting…' : 'Export PPT'}</span>
+          </button>
         </div>
       </header>
       {menu && <MobileMenu onClose={() => setMenu(false)} />}
