@@ -91,6 +91,7 @@ export const AGING_BUCKETS = [
 function agingMatch(d: number, v: string) {
   if (v === 'all') return true
   if (v === 'lt30') return d > 0 && d < 30
+  if (v === 'cur') return d >= 0 && d <= 30
   if (v === 'b30') return d > 30 && d <= 60
   if (v === 'b60') return d > 60 && d <= 90
   if (v === 'b90') return d > 90 && d <= 120
@@ -102,7 +103,7 @@ function agingMatch(d: number, v: string) {
 }
 
 export function arRecovery(invoices: Invoice[], f: Filters['ar']) {
-  const grp = invoices.filter((r) => f.group === 'all' || r.group === f.group)
+  const grp = invoices.filter((r) => (f.group === 'all' || r.group === f.group) && (!f.client || r.client === f.client))
   const data = grp.filter((r) => {
     if (f.status !== 'all' && r.status !== f.status) return false
     if (!agingMatch(r.daysOD, f.aging)) return false

@@ -43,8 +43,13 @@ export function SalesOverview() {
       </KpiGrid>
 
       <div className="grid gap-4 xl:grid-cols-5">
-        <BarCard className="xl:col-span-3" title="Order value by month" subtitle="By order Start Date, stacked by group" data={momData} xKey="label" xLabel="Month" series={series} stacked fmt={aed} />
-        <BarCard className="xl:col-span-2" title="Order value by sales year" subtitle="Last five sales years" data={d.yoyRows} xKey="key" xLabel="Year" series={series} stacked fmt={aed} />
+        <BarCard className="xl:col-span-3" title="Order value by month" subtitle="By order Start Date, stacked by group · click a segment to filter by its group" data={momData} xKey="label" xLabel="Month" series={series} stacked fmt={aed}
+          hint="Click a segment to filter by its group"
+          onSelect={(_, s) => { if (s) set({ group: f.group === s ? 'all' : s }) }} />
+        <BarCard className="xl:col-span-2" title="Order value by sales year" subtitle="Last five sales years · click a bar to filter" data={d.yoyRows} xKey="key" xLabel="Year" series={series} stacked fmt={aed}
+          hint="Click to filter by this sales year (and group)"
+          isSelected={(r) => f.year === String(r.key)}
+          onSelect={(r, s) => set(f.year === String(r.key) && (!s || s === f.group) ? { year: 'all' } : { year: String(r.key), ...(s ? { group: s } : {}) })} />
       </div>
 
       <Card title="By group" subtitle="Click a group to see its clients" pad={false}
@@ -101,7 +106,9 @@ export function SalesHistory() {
       <KpiGrid cols={3}>
         {d.totals.map((t) => <Kpi key={t.year} label={`Sales year ${t.year}`} value={aed(t.value)} sub={`${plural(t.count, 'order')} · invoiced ${aed(t.invoiced)}`} icon={Layers} hint={`Open Sales Overview for ${t.year}`} onClick={() => go('salesOverview', { year: String(t.year), group: f.group, month: 'all', till: false }, '/sales')} />)}
       </KpiGrid>
-      <BarCard title="Order value by year" subtitle="Stacked by group" data={chart} xKey="year" xLabel="Year" series={groupSeries(d.rows.map((r) => r.group))} stacked fmt={aed} height={240} />
+      <BarCard title="Order value by year" subtitle="Stacked by group · click a bar to open that year in Sales Overview" data={chart} xKey="year" xLabel="Year" series={groupSeries(d.rows.map((r) => r.group))} stacked fmt={aed} height={240}
+        hint="Click to open this year in Sales Overview"
+        onSelect={(r, s) => go('salesOverview', { year: String(r.year), group: s ?? f.group, month: 'all', till: false }, '/sales')} />
       <Card title="By group and client" pad={false}>
         <TableWrap>
           <table className="tbl">

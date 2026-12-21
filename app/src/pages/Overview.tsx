@@ -16,6 +16,10 @@ export const ACTUAL = '#f47230'
 /** Sequential (one hue, light → dark) for aging severity. */
 export const AGING_RAMP = ['#9cc3f0', '#5f9de6', '#257de0', '#1b5eaa', '#123f73']
 
+/** Dashboard aging rows → AR & Recovery aging filter; pipeline rows → Order Status filter */
+const DASH_AGING_KEYS = ['cur', 'b30', 'b60', 'b90', 'gt120']
+const PIPE_STATUS = ['active', 'inprogress', 'payment', 'closed', 'active']
+
 export function Dashboard() {
   const { invoices, orders } = useData()
   const [f, set, reset] = usePageFilters('dashboard')
@@ -40,8 +44,8 @@ export function Dashboard() {
       <KpiGrid>
         <Kpi label="Total invoiced" value={aed(k.totalInv)} sub={plural(k.invCount, 'invoice')} icon={Banknote} accent={PLAN} hint="Open Invoice Tracking: invoiced items" onClick={() => go('invoiceTracking', { ...track, status: 'closed' }, '/finance/invoices')} />
         <Kpi hint="Open Payment Tracking: collected items" onClick={() => go('paymentTracking', { ...track, status: 'closed' }, '/finance/payments')} label="Total collected" value={aed(k.totalColl)} sub={`${k.collRate}% collection rate`} tone={k.collRate >= 80 ? 'good' : 'warning'} icon={HandCoins} />
-        <Kpi hint="Open AR & Recovery: all outstanding" onClick={() => go('ar', { group: f.group, status: 'all', aging: 'all' }, '/finance/ar')} label="Outstanding AR" value={aed(k.totalOut)} sub={`${k.openInvCount} open invoices`} icon={Wallet} />
-        <Kpi hint="Open AR & Recovery: overdue more than 30 days" onClick={() => go('ar', { group: f.group, status: 'all', aging: 'gt30' }, '/finance/ar')} label="Overdue > 30 days" value={aed(k.od30)} sub={`${k.odPct}% of AR`} tone={k.odPct > 50 ? 'critical' : k.odPct > 25 ? 'warning' : 'good'} icon={AlertTriangle} />
+        <Kpi hint="Open AR & Recovery: all outstanding" onClick={() => go('ar', { group: f.group, status: 'all', aging: 'all', client: '' }, '/finance/ar')} label="Outstanding AR" value={aed(k.totalOut)} sub={`${k.openInvCount} open invoices`} icon={Wallet} />
+        <Kpi hint="Open AR & Recovery: overdue more than 30 days" onClick={() => go('ar', { group: f.group, status: 'all', aging: 'gt30', client: '' }, '/finance/ar')} label="Overdue > 30 days" value={aed(k.od30)} sub={`${k.odPct}% of AR`} tone={k.odPct > 50 ? 'critical' : k.odPct > 25 ? 'warning' : 'good'} icon={AlertTriangle} />
         <Kpi hint="Open Order Status: active orders" onClick={() => go('orders', { group: f.group, year: f.year, status: 'active' }, '/ops/orders')} label="Open orders" value={k.openOrders} sub={`${k.delayed} delayed`} tone={k.delayed ? 'serious' : 'good'} icon={ClipboardList} />
         <Kpi hint="Open Invoice Plan vs Actual" onClick={() => go('invPlan', { group: f.group, year: f.year, month: f.month, till: false }, '/finance/inv-plan')} label="Invoice achievement" value={k.invAch === null ? '–' : `${k.invAch}%`} sub={k.invAch === null ? 'No plan data' : k.invAch >= 100 ? 'On track' : 'Below plan'} tone={k.invAch === null ? undefined : k.invAch >= 100 ? 'good' : k.invAch >= 80 ? 'warning' : 'critical'} icon={Target} />
       </KpiGrid>
@@ -55,6 +59,8 @@ export function Dashboard() {
           xLabel="Month"
           series={[{ key: 'invPlan', label: 'Planned', color: PLAN }, { key: 'invAct', label: 'Invoiced', color: ACTUAL }]}
           fmt={aed}
+          hint="Click to open Invoice Plan for this month"
+          onSelect={(r) => go('invPlan', { group: f.group, year: d.year, month: String(r.m), till: false, tag: 'all' }, '/finance/inv-plan')}
         />
         <BarCard
           title="Collections: target vs actual"
@@ -64,21 +70,23 @@ export function Dashboard() {
           xLabel="Month"
           series={[{ key: 'payTgt', label: 'Target', color: PLAN }, { key: 'payAct', label: 'Collected', color: ACTUAL }]}
           fmt={aed}
+          hint="Click to open Payment Target for this month"
+          onSelect={(r) => go('payTarget', { group: f.group, year: d.year, month: String(r.m), till: false }, '/finance/pay-target')}
         />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-4">
         <Card title="AR aging" subtitle={`Open receivables · ${aed(d.totalOpen)}`}>
-          <HBarList fmt={aed} items={d.aging.map((a, i) => ({ key: a.label, label: a.label, value: a.amt, color: AGING_RAMP[i], sub: `${a.pct}%` }))} />
+          <HBarList fmt={aed} items={d.aging.map((a, i) => ({ key: a.label, label: a.label, value: a.amt, color: AGING_RAMP[i], sub: `${a.pct}%`, hint: `Open AR & Recovery: ${a.label}`, onClick: () => go('ar', { group: f.group, status: 'all', aging: DASH_AGING_KEYS[i], client: '' }, '/finance/ar') }))} />
         </Card>
         <Card title="Order pipeline" subtitle={plural(d.orderCount, 'order')}>
-          <HBarList fmt={(v) => String(v)} items={d.pipeline.map((p) => ({ key: p.label, label: p.label, value: p.value }))} />
+          <HBarList fmt={(v) => String(v)} items={d.pipeline.map((p, i) => ({ key: p.label, label: p.label, value: p.value, hint: `Open Order Status: ${p.label.toLowerCase()}`, onClick: () => go('orders', { group: f.group, year: f.year, status: PIPE_STATUS[i] }, '/ops/orders') }))} />
         </Card>
         <Card title="Top late payers" subtitle="Overdue amount by client">
-          <HBarList fmt={aed} empty="No overdue invoices" items={d.topLate.map((c) => ({ key: c.name, label: <span title={c.name}>{c.name}</span>, value: c.amt, sub: `${c.maxDays}d` }))} />
+          <HBarList fmt={aed} empty="No overdue invoices" items={d.topLate.map((c) => ({ key: c.name, label: <span title={c.name}>{c.name}</span>, value: c.amt, sub: `${c.maxDays}d`, hint: `Open AR & Recovery for ${c.name}`, onClick: () => go('ar', { group: f.group, status: 'Overdue', aging: 'all', grade: 'all', notesOnly: false, client: c.name }, '/finance/ar') }))} />
         </Card>
         <Card title="AR by group" subtitle="Open receivables">
-          <HBarList fmt={aed} empty="No open receivables" items={d.arByGroup.map((g) => ({ key: g.group, label: <button className="hover:underline" title={`Open AR & Recovery for ${g.group}`} onClick={() => go('ar', { group: g.group, status: 'all', aging: 'all' }, '/finance/ar')}><GroupTag group={g.group} /></button>, value: g.amt, color: groupColor(g.group) }))} />
+          <HBarList fmt={aed} empty="No open receivables" items={d.arByGroup.map((g) => ({ key: g.group, label: <GroupTag group={g.group} />, value: g.amt, color: groupColor(g.group), hint: `Open AR & Recovery for ${g.group}`, onClick: () => go('ar', { group: g.group, status: 'all', aging: 'all', client: '' }, '/finance/ar') }))} />
         </Card>
       </div>
 

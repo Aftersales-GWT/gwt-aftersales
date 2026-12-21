@@ -24,7 +24,7 @@ export const defaultFilters = {
   dashboard: { year: THIS_YEAR, month: 'all', group: 'all' },
   salesOverview: { year: THIS_YEAR, month: 'all', till: false, group: 'all', charts: true },
   rc: { period: 'all', year: THIS_YEAR, group: 'all' },
-  ar: { group: 'all', status: 'all', aging: 'all', grade: 'all', sort: 'outstanding', notesOnly: false },
+  ar: { group: 'all', status: 'all', aging: 'all', grade: 'all', sort: 'outstanding', notesOnly: false, client: '' },
   site: { month: 'all', risk: 'all', status: 'all' },
   orders: { group: 'all', year: THIS_YEAR, status: 'active', sales: 'all', sort: 'value', challengesOnly: false },
   late: { group: 'all', min: '1', sort: 'avgDays', trend: 'all' },

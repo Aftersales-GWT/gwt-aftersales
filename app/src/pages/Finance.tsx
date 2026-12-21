@@ -32,11 +32,15 @@ export function RcOverview() {
       <KpiGrid cols={5}>
         <Kpi label="Invoice raised" value={aed(t.invRaised)} icon={FileCheck2} accent={PLAN} hint="Open Invoice Tracking: invoiced items" onClick={() => go('invoiceTracking', trackPatch({ grp: f.group, year: yr, status: 'closed' }), '/finance/invoices')} />
         <Kpi label="Payment collected" value={aed(t.payColl)} icon={HandCoins} accent={ACTUAL} hint="Open Payment Tracking: collected items" onClick={() => go('paymentTracking', trackPatch({ grp: f.group, year: yr, status: 'closed' }), '/finance/payments')} />
-        <Kpi hint="Open AR & Recovery: all outstanding" onClick={() => go('ar', { group: f.group, status: 'all', aging: 'all' }, '/finance/ar')} label="Balance (all-time)" value={aed(t.balance)} icon={Wallet} sub={`${pct(t.allCollected, t.allInvoiced)} collected overall`} />
-        <Kpi label="Overdue" value={aed(t.payDue)} icon={FileWarning} tone={t.payDue ? 'critical' : 'good'} hint="Open AR & Recovery: overdue" onClick={() => go('ar', { group: f.group, status: 'Overdue', aging: 'all' }, '/finance/ar')} />
-        <Kpi label="Not yet due" value={aed(t.notDue)} icon={Hourglass} hint="Open AR & Recovery: not due" onClick={() => go('ar', { group: f.group, status: 'Not Due', aging: 'all' }, '/finance/ar')} />
+        <Kpi hint="Open AR & Recovery: all outstanding" onClick={() => go('ar', { group: f.group, status: 'all', aging: 'all', client: '' }, '/finance/ar')} label="Balance (all-time)" value={aed(t.balance)} icon={Wallet} sub={`${pct(t.allCollected, t.allInvoiced)} collected overall`} />
+        <Kpi label="Overdue" value={aed(t.payDue)} icon={FileWarning} tone={t.payDue ? 'critical' : 'good'} hint="Open AR & Recovery: overdue" onClick={() => go('ar', { group: f.group, status: 'Overdue', aging: 'all', client: '' }, '/finance/ar')} />
+        <Kpi label="Not yet due" value={aed(t.notDue)} icon={Hourglass} hint="Open AR & Recovery: not due" onClick={() => go('ar', { group: f.group, status: 'Not Due', aging: 'all', client: '' }, '/finance/ar')} />
       </KpiGrid>
-      <BarCard title="Raised vs collected by group" subtitle="In the selected period" data={d.groups.map((g) => ({ group: g.name, invRaised: g.invRaised, payColl: g.payColl }))} xKey="group" xLabel="Group" series={[{ key: 'invRaised', label: 'Invoice raised', color: PLAN }, { key: 'payColl', label: 'Payment collected', color: ACTUAL }]} fmt={aed} height={240} />
+      <BarCard title="Raised vs collected by group" subtitle="In the selected period · click a bar to open its invoices or payments" data={d.groups.map((g) => ({ group: g.name, invRaised: g.invRaised, payColl: g.payColl }))} xKey="group" xLabel="Group" series={[{ key: 'invRaised', label: 'Invoice raised', color: PLAN }, { key: 'payColl', label: 'Payment collected', color: ACTUAL }]} fmt={aed} height={240}
+        hint="Click: invoices (blue) or payments (orange)"
+        onSelect={(r, s) => s === 'payColl'
+          ? go('paymentTracking', trackPatch({ grp: String(r.group), year: yr, status: 'closed' }), '/finance/payments')
+          : go('invoiceTracking', trackPatch({ grp: String(r.group), year: yr, status: 'closed' }), '/finance/invoices')} />
       <Card title="By group and client" pad={false} right={<button className="text-xs font-medium text-brand-600 hover:underline" onClick={() => ex.setAll(d.groups.map((g) => g.name))}>Expand all</button>}>
         <TableWrap max={640}>
           <table className="tbl">
@@ -76,7 +80,7 @@ export function ArRecovery() {
   const [f, set, reset] = usePageFilters('ar')
   const d = useMemo(() => arRecovery(invoices, f), [invoices, f])
   const go = useGo()
-  const unfiltered = f.status === 'all' && f.aging === 'all' && f.grade === 'all' && !f.notesOnly
+  const unfiltered = f.status === 'all' && f.aging === 'all' && f.grade === 'all' && !f.notesOnly && !f.client
   const ex = useExpand()
   const k = d.kpi
 
@@ -85,10 +89,11 @@ export function ArRecovery() {
       <FilterBar onReset={reset}>
         <Field label="Group"><GroupChips value={f.group} onChange={(g) => set({ group: g })} counts={d.chipCounts} badgeTitle="Overdue invoices" /></Field>
         <Field label="Status"><Segmented value={f.status} onChange={(v) => set({ status: v })} options={[{ value: 'all', label: 'All' }, { value: 'Overdue', label: 'Overdue' }, { value: 'Not Due', label: 'Not due' }]} /></Field>
-        <Field label="Aging"><Select value={f.aging} onChange={(v) => set({ aging: v })} options={[{ value: 'all', label: 'Any age' }, { value: 'lt30', label: '< 30 days' }, { value: 'b30', label: '31–60 days' }, { value: 'b60', label: '61–90 days' }, { value: 'b90', label: '91–120 days' }, { value: 'gt30', label: '> 30 days' }, { value: 'gt60', label: '> 60 days' }, { value: 'gt90', label: '> 90 days' }, { value: 'gt120', label: '> 120 days' }]} /></Field>
+        <Field label="Aging"><Select value={f.aging} onChange={(v) => set({ aging: v })} options={[{ value: 'all', label: 'Any age' }, { value: 'cur', label: '0–30 days (incl. not due)' }, { value: 'lt30', label: '< 30 days' }, { value: 'b30', label: '31–60 days' }, { value: 'b60', label: '61–90 days' }, { value: 'b90', label: '91–120 days' }, { value: 'gt30', label: '> 30 days' }, { value: 'gt60', label: '> 60 days' }, { value: 'gt90', label: '> 90 days' }, { value: 'gt120', label: '> 120 days' }]} /></Field>
         <Field label="Client grade"><Select value={f.grade} onChange={(v) => set({ grade: v })} options={[{ value: 'all', label: 'All grades' }, ...['A', 'B', 'C', 'D'].map((g) => ({ value: g, label: `Grade ${g}` }))]} /></Field>
         <Field label="Sort"><Select value={f.sort} onChange={(v) => set({ sort: v })} options={[{ value: 'outstanding', label: 'Outstanding' }, { value: 'days', label: 'Days overdue' }, { value: 'client', label: 'Client name' }]} /></Field>
         <Field label=" "><Toggle checked={f.notesOnly} onChange={(v) => set({ notesOnly: v })} label="With notes only" /></Field>
+        {f.client && <Field label="Client"><button onClick={() => set({ client: '' })} title="Show all clients" className="inline-flex h-9 max-w-64 items-center gap-1.5 rounded-md bg-brand-50 px-3 text-sm font-medium text-brand-600 hover:bg-brand-50/70"><span className="truncate">{f.client}</span><span aria-hidden>✕</span></button></Field>}
       </FilterBar>
 
       <KpiGrid>
@@ -97,7 +102,7 @@ export function ArRecovery() {
         <Kpi label="Overdue" value={aed(k.totOD)} icon={FileWarning} tone={k.totOD ? 'critical' : 'good'} sub={`${pct(k.totOD, k.totOut)} of outstanding`} selected={f.status === 'Overdue'} onClick={() => set({ status: f.status === 'Overdue' ? 'all' : 'Overdue' })} />
         <Kpi label="Not due" value={aed(k.totND)} icon={Hourglass} selected={f.status === 'Not Due'} onClick={() => set({ status: f.status === 'Not Due' ? 'all' : 'Not Due' })} />
         <Kpi label="Over 120 days" value={aed(k.tot120)} icon={AlarmClock} tone={k.tot120 ? 'critical' : 'good'} selected={f.aging === 'gt120'} onClick={() => set({ aging: f.aging === 'gt120' ? 'all' : 'gt120' })} />
-        <Kpi label="Clients" value={k.clientsCount} icon={Users} sub="Clear filters" selected={unfiltered} onClick={() => set({ status: 'all', aging: 'all', grade: 'all', notesOnly: false })} />
+        <Kpi label="Clients" value={k.clientsCount} icon={Users} sub="Clear filters" selected={unfiltered} onClick={() => set({ status: 'all', aging: 'all', grade: 'all', notesOnly: false, client: '' })} />
       </KpiGrid>
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
@@ -190,7 +195,7 @@ export function LatePayers() {
                     const t = TREND[c.trend]
                     const risk: Tone = c.avg > 90 ? 'critical' : c.avg > 30 ? 'warning' : 'good'
                     return (
-                      <tr key={c.name}>
+                      <tr key={c.name} id={`late-${c.name}`} className="scroll-mt-24">
                         <td className="max-w-64 truncate font-medium" title={c.name}>{c.name}<div className="text-xs font-normal text-ink-3">{c.creditDays} credit days</div></td>
                         <td><GroupTag group={c.group} /></td>
                         <td className="r">{c.count}</td>
@@ -209,7 +214,7 @@ export function LatePayers() {
           ) : <Empty title="No late payers match these filters" />}
         </Card>
         <Card title="Average days late" subtitle="Top 10 clients" className="max-w-3xl">
-          <HBarList fmt={(v) => `${v}d`} items={[...d.clients].sort((a, b) => b.avg - a.avg).slice(0, 10).map((c) => ({ key: c.name, label: <span title={c.name}>{c.name}</span>, value: c.avg, color: groupColor(c.group) }))} />
+          <HBarList fmt={(v) => `${v}d`} items={[...d.clients].sort((a, b) => b.avg - a.avg).slice(0, 10).map((c) => ({ key: c.name, label: <span title={c.name}>{c.name}</span>, value: c.avg, color: groupColor(c.group), hint: 'Show this client in the table', onClick: () => flash(`late-${c.name}`) }))} />
         </Card>
       </div>
     </Page>
@@ -217,6 +222,22 @@ export function LatePayers() {
 }
 
 /* ── Plan vs actual (shared) ────────────────────────────────────────── */
+/** Month bar click: filter to that month (exact month); click it again to clear. */
+function monthPick(f: { month: string; till: boolean }, set: (p: { month: string; till: boolean }) => void) {
+  const on = (m: string) => f.month === m && !f.till
+  return {
+    isSelected: (r: Record<string, string | number>) => on(String(r.m)),
+    onSelect: (r: Record<string, string | number>) => set({ month: on(String(r.m)) ? 'all' : String(r.m), till: false }),
+  }
+}
+
+/** Scroll to a table row and flash it. */
+function flash(id: string) {
+  const el = document.getElementById(id)
+  if (!el) return
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  el.animate([{ background: '#e6f4fa' }, { background: '#e6f4fa' }, { background: 'transparent' }], { duration: 1800 })
+}
 function PvaTable({ d: full, planLabel, actLabel, tagBadges, tag = 'all' }: { d: PvaResult; planLabel: string; actLabel: string; tagBadges: (tags: Set<string>) => React.ReactNode; tag?: string }) {
   const ex = useExpand()
   // A timing card keeps only clients carrying that flag; group and total rows add up what is shown
@@ -299,7 +320,7 @@ export function InvoicePlan() {
         <Kpi label="In advance" value={aed(tm.advance.amt)} sub={`${tm.advance.cnt} planned later`} icon={FastForward} {...tagCard('advance')} />
         <Kpi label="Still pending" value={aed(tm.pending.amt)} sub={`${tm.pending.cnt} past plan, not raised`} icon={CalendarX2} tone={tm.pending.cnt ? 'critical' : 'good'} hint="Open Invoice Tracking: not invoiced, past plan date" onClick={() => go('invoiceTracking', trackPatch({ grp: f.group, status: 'open', range: 'overdue' }), '/finance/invoices')} />
       </KpiGrid>
-      {f.chart && <BarCard title="By month" data={d.months.map((m) => ({ month: MONTHS[m.m - 1], plan: m.plan, actual: m.actual }))} xKey="month" xLabel="Month" series={[{ key: 'plan', label: 'Planned', color: PLAN }, { key: 'actual', label: 'Invoiced', color: ACTUAL }]} fmt={aed} />}
+      {f.chart && <BarCard title="By month" subtitle="Click a month to filter" data={d.months.map((m) => ({ month: MONTHS[m.m - 1], m: m.m, plan: m.plan, actual: m.actual }))} xKey="month" xLabel="Month" series={[{ key: 'plan', label: 'Planned', color: PLAN }, { key: 'actual', label: 'Invoiced', color: ACTUAL }]} fmt={aed} {...monthPick(f, set)} />}
       <Card title="By group and client" subtitle="Client rows show plan months → invoice months" pad={false}>
         <PvaTable d={d} tag={f.tag} planLabel="Planned" actLabel="Invoiced" tagBadges={(t) => (
           <div className="flex flex-wrap gap-1">
@@ -329,7 +350,7 @@ export function PaymentTarget() {
         <Kpi label="Achieved" value={pct(d.total.actual, d.total.plan)} icon={CalendarCheck2} tone={d.total.plan && d.total.actual / d.total.plan >= 0.8 ? 'good' : 'warning'} hint="Open Payment Tracking: collected on time" onClick={() => open('all', { timing: 'ontime' })} />
         <Kpi label="Gap" value={aed(Math.max(0, gap))} icon={FileWarning} tone={gap > 0 ? 'serious' : 'good'} hint="Open Payment Tracking: balance still to collect" onClick={() => open('open')} />
       </KpiGrid>
-      {f.chart && <BarCard title="By month" data={d.months.map((m) => ({ month: MONTHS[m.m - 1], plan: m.plan, actual: m.actual }))} xKey="month" xLabel="Month" series={[{ key: 'plan', label: 'Target', color: PLAN }, { key: 'actual', label: 'Collected', color: ACTUAL }]} fmt={aed} />}
+      {f.chart && <BarCard title="By month" subtitle="Click a month to filter" data={d.months.map((m) => ({ month: MONTHS[m.m - 1], m: m.m, plan: m.plan, actual: m.actual }))} xKey="month" xLabel="Month" series={[{ key: 'plan', label: 'Target', color: PLAN }, { key: 'actual', label: 'Collected', color: ACTUAL }]} fmt={aed} {...monthPick(f, set)} />}
       <Card title="By group and client" subtitle="Client rows show due months → payment months" pad={false}>
         <PvaTable d={d} planLabel="Target" actLabel="Collected" tagBadges={(t) => t.has('early') ? <Badge tone="good">Paid early</Badge> : null} />
       </Card>
