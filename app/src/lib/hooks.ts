@@ -51,5 +51,5 @@ export function useGo() {
 
 /** Filters for opening Invoice/Payment Tracking cleanly (no leftover range or card filters). */
 export const trackPatch = (p: { grp?: string; year?: string; month?: string; till?: boolean; status: TrackFilter['status'] } & Partial<TrackFilter>): Partial<TrackFilter> => ({
-  grp: 'all', year: 'all', month: 'all', till: false, range: 'all', timing: 'all', targeted: false, ...p,
+  grp: 'all', year: 'all', month: 'all', till: false, range: 'all', timing: 'all', targeted: false, client: '', ...p,
 })

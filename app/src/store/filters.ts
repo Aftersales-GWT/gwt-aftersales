@@ -16,9 +16,11 @@ export interface TrackFilter {
   timing: Timing
   /** Payment Tracking: only invoices with a Targeted Payment */
   targeted: boolean
+  /** One client, picked by clicking a client row on another page ('' = all) */
+  client: string
 }
 export type Timing = 'all' | 'ontime' | 'delayed' | 'overdue' | 'upcoming'
-const track = (): TrackFilter => ({ year: 'all', month: 'all', till: false, status: 'open', grp: 'all', range: 'all', timing: 'all', targeted: false })
+const track = (): TrackFilter => ({ year: 'all', month: 'all', till: false, status: 'open', grp: 'all', range: 'all', timing: 'all', targeted: false, client: '' })
 
 export const defaultFilters = {
   dashboard: { year: THIS_YEAR, month: 'all', group: 'all' },
@@ -36,7 +38,7 @@ export const defaultFilters = {
   cashInflow: { forecast: false, focus: 'all' },
   salesHistory: { group: 'all' },
   pipeline: { stage: 'all' },
-  tracker: { period: 'month', view: 'list' as 'list' | 'kanban', month: 'all', stages: [] as string[], dateField: '' },
+  tracker: { period: 'month', view: 'list' as 'list' | 'kanban', month: 'all', stages: [] as string[], dateField: '', client: '' },
 }
 
 export type Filters = typeof defaultFilters

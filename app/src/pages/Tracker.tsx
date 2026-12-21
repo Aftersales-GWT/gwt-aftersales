@@ -1,7 +1,7 @@
 import clsx from 'clsx'
 import { CalendarCheck, CalendarDays, ChevronDown, ChevronRight, FileText, LayoutGrid, List, Percent, Send, Trophy, Workflow, XCircle } from 'lucide-react'
 import { Fragment, useMemo } from 'react'
-import { Badge, Card, Empty, ExpandControls, Expander, Field, FilterBar, Kpi, KpiGrid, Page, Segmented, Select, TableWrap, monthOptions, toggleRow, useExpand } from '../components/ui'
+import { Badge, Card, Empty, ExpandControls, Expander, Field, FilterBar, Kpi, KpiGrid, Page, PickChip, Segmented, Select, TableWrap, monthOptions, toggleRow, useExpand } from '../components/ui'
 import { TRACKER_PERIODS, TRACKER_STAGES, effStage, fieldTracker, overdueFlag } from '../calc/misc'
 import { aed, plural, shortDate } from '../lib/format'
 import type { Lead } from '../lib/types'
@@ -48,6 +48,7 @@ export function FieldTracker() {
       <FilterBar onReset={reset}>
         <Field label="Period"><Segmented value={f.period} onChange={(v) => set({ period: v })} options={TRACKER_PERIODS.map((p) => ({ value: p.k, label: p.l }))} /></Field>
         <Field label="Month"><Select value={f.month} onChange={(v) => set({ month: v })} options={monthOptions()} /></Field>
+        {f.client && <PickChip label="Client" value={f.client} onClear={() => set({ client: '' })} />}
         <Field label="View"><Segmented value={f.view} onChange={(v) => set({ view: v })} options={[{ value: 'list', label: <span className="inline-flex items-center gap-1"><List className="size-3.5" />List</span> }, { value: 'kanban', label: <span className="inline-flex items-center gap-1"><LayoutGrid className="size-3.5" />Board</span> }]} /></Field>
       </FilterBar>
 

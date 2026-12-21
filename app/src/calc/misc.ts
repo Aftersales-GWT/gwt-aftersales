@@ -171,7 +171,7 @@ export function overdueFlag(r: Lead): { text: string; urgent: boolean } | null {
 }
 
 export function fieldTracker(leads: Lead[], f: Filters['tracker']) {
-  const data = leads.filter((r) => r.type === 'Site Visit')
+  const data = leads.filter((r) => r.type === 'Site Visit' && (!f.client || r.client === f.client))
   const range = trackerRange(f.period)
   const inR = (d: string | null) => !!d && (!range || (d >= range.s && d <= range.e))
   const ref = (r: Lead) => r.svPlanned || r.svCompleted || r.reportDate || r.proposalDate || r.date

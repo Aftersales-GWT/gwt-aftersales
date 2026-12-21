@@ -244,7 +244,7 @@ function flash(id: string) {
   el.scrollIntoView({ behavior: 'smooth', block: 'center' })
   el.animate([{ background: '#e6f4fa' }, { background: '#e6f4fa' }, { background: 'transparent' }], { duration: 1800 })
 }
-function PvaTable({ d: full, planLabel, actLabel, tagBadges, tag = 'all' }: { d: PvaResult; planLabel: string; actLabel: string; tagBadges: (tags: Set<string>) => React.ReactNode; tag?: string }) {
+function PvaTable({ d: full, planLabel, actLabel, tagBadges, tag = 'all', openClient, openHint }: { d: PvaResult; planLabel: string; actLabel: string; tagBadges: (tags: Set<string>) => React.ReactNode; tag?: string; openClient: (client: string, group: string) => void; openHint: string }) {
   const ex = useExpand()
   // A timing card keeps only clients carrying that flag; group and total rows add up what is shown
   const d = useMemo<PvaResult>(() => {
@@ -275,7 +275,7 @@ function PvaTable({ d: full, planLabel, actLabel, tagBadges, tag = 'all' }: { d:
                 <td>{tagBadges(g.tags)}</td>
               </tr>
               {ex.has(g.group) && g.clients.map((c) => (
-                <tr key={c.client}>
+                <tr key={c.client} {...linkRow(() => openClient(c.client, g.group), `${openHint} for ${c.client}`)}>
                   <td className="max-w-72 truncate pl-12 text-ink-2" title={c.client}>
                     {c.client}
                     <div className="text-[11px] text-ink-3">{[...c.planMonths].sort().map((m) => MONTHS[+m.slice(5) - 1]).join(', ') || '–'} → {[...c.actMonths].sort().map((m) => MONTHS[+m.slice(5) - 1]).join(', ') || '–'}</div>
@@ -330,8 +330,9 @@ export function InvoicePlan() {
         <Kpi label="Still pending" value={aed(tm.pending.amt)} sub={`${tm.pending.cnt} past plan, not raised`} icon={CalendarX2} tone={tm.pending.cnt ? 'critical' : 'good'} hint="Open Invoice Tracking: not invoiced, past plan date" onClick={() => go('invoiceTracking', trackPatch({ grp: f.group, status: 'open', range: 'overdue' }), '/finance/invoices')} />
       </KpiGrid>
       {f.chart && <BarCard title="By month" subtitle="Click a month to filter" data={d.months.map((m) => ({ month: MONTHS[m.m - 1], m: m.m, plan: m.plan, actual: m.actual }))} xKey="month" xLabel="Month" series={[{ key: 'plan', label: 'Planned', color: PLAN }, { key: 'actual', label: 'Invoiced', color: ACTUAL }]} fmt={aed} {...monthPick(f, set)} />}
-      <Card title="By group and client" subtitle="Client rows show plan months → invoice months" pad={false}>
-        <PvaTable d={d} tag={f.tag} planLabel="Planned" actLabel="Invoiced" tagBadges={(t) => (
+      <Card title="By group and client" subtitle="Client rows show plan months → invoice months · click a client to see their invoices" pad={false}>
+        <PvaTable d={d} tag={f.tag} planLabel="Planned" actLabel="Invoiced" openHint="Open Invoice Tracking"
+          openClient={(c, g) => go('invoiceTracking', trackPatch({ grp: g, year: f.year, month: f.month, till: f.till, status: 'all', client: c }), '/finance/invoices')} tagBadges={(t) => (
           <div className="flex flex-wrap gap-1">
             {t.has('backlog') && <Badge tone="warning">Backlog</Badge>}
             {t.has('onplan') && <Badge tone="good">On plan</Badge>}
@@ -360,8 +361,9 @@ export function PaymentTarget() {
         <Kpi label="Gap" value={aed(Math.max(0, gap))} icon={FileWarning} tone={gap > 0 ? 'serious' : 'good'} hint="Open Payment Tracking: balance still to collect" onClick={() => open('open')} />
       </KpiGrid>
       {f.chart && <BarCard title="By month" subtitle="Click a month to filter" data={d.months.map((m) => ({ month: MONTHS[m.m - 1], m: m.m, plan: m.plan, actual: m.actual }))} xKey="month" xLabel="Month" series={[{ key: 'plan', label: 'Target', color: PLAN }, { key: 'actual', label: 'Collected', color: ACTUAL }]} fmt={aed} {...monthPick(f, set)} />}
-      <Card title="By group and client" subtitle="Client rows show due months → payment months" pad={false}>
-        <PvaTable d={d} planLabel="Target" actLabel="Collected" tagBadges={(t) => t.has('early') ? <Badge tone="good">Paid early</Badge> : null} />
+      <Card title="By group and client" subtitle="Client rows show due months → payment months · click a client to see their invoices" pad={false}>
+        <PvaTable d={d} planLabel="Target" actLabel="Collected" openHint="Open Payment Tracking"
+          openClient={(c, g) => open('all', { grp: g, client: c })} tagBadges={(t) => t.has('early') ? <Badge tone="good">Paid early</Badge> : null} />
       </Card>
     </Page>
   )

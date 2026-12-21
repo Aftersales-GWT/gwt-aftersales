@@ -1,4 +1,4 @@
-import { CheckCircle2, ClipboardList, FileCheck2, FileClock, Hash, Layers, Trophy, XCircle } from 'lucide-react'
+import { ArrowRight, CheckCircle2, ChevronDown, ChevronRight, ClipboardList, FileCheck2, FileClock, Hash, Layers, Trophy, XCircle } from 'lucide-react'
 import { Fragment, useMemo } from 'react'
 import { BarCard } from '../components/charts'
 import { Badge, Card, Empty, ExpandControls, Expander, Field, FilterBar, GroupChips, GroupTag, Kpi, KpiGrid, Page, Segmented, Select, TableWrap, Toggle, linkRow, monthOptions, toggleRow, useExpand, yearOptions } from '../components/ui'
@@ -153,6 +153,9 @@ export function OrderPipeline() {
   const [f, set] = usePageFilters('pipeline')
   const d = useMemo(() => orderPipeline(leads, f.stage), [leads, f.stage])
   const ex = useExpand()
+  // A job row opens to show the whole lead; site-visit leads can also open in Field Tracker
+  const det = useExpand()
+  const go = useGo()
   const closed = d.byStage.Won.count + d.byStage.Lost.count
   return (
     <Page title="Order Pipeline" subtitle="Leads with a proposal out — site-visit leads join once their proposal is sent">
@@ -168,8 +171,8 @@ export function OrderPipeline() {
           <Segmented value={f.stage} onChange={(v) => set({ stage: v })} options={[{ value: 'all', label: 'All' }, ...PIPELINE_STAGES.map((s) => ({ value: s, label: `${s} (${d.byStage[s].count})` }))]} />
         </Field>
       </FilterBar>
-      <Card title={`${plural(d.rows.length, 'item')} · ${aed(d.total)}`} pad={false}
-        right={<ExpandControls onExpand={() => ex.setAll(d.clients.map((c) => c.client))} onCollapse={ex.clear} />}>
+      <Card title={`${plural(d.rows.length, 'item')} · ${aed(d.total)}`} subtitle="Click a job to see the whole lead" pad={false}
+        right={<ExpandControls onExpand={() => ex.setAll(d.clients.map((c) => c.client))} onCollapse={() => { ex.clear(); det.clear() }} />}>
         {d.clients.length ? (
           <TableWrap max={640}>
             <table className="tbl">
@@ -183,15 +186,37 @@ export function OrderPipeline() {
                     </tr>
                     {ex.has(c.client) && c.jobs.map((j, i) => {
                       const st = normStage(j.status)
+                      const k = `${c.client}|${i}`, o = det.has(k)
                       return (
-                        <tr key={i}>
-                          <td className="pl-12 text-ink-2">{j.jobNum || '—'}</td>
+                        <Fragment key={i}>
+                        <tr {...toggleRow(det, k, o ? 'bg-brand-50/40' : undefined)} title={o ? 'Hide details' : 'Show details'}>
+                          <td className="pl-12 text-ink-2"><span className="inline-flex items-center gap-1">{o ? <ChevronDown className="size-3.5 text-ink-4" /> : <ChevronRight className="size-3.5 text-ink-4" />}{j.jobNum || '—'}</span></td>
                           <td className="whitespace-nowrap text-ink-2">{date(j.date)}</td>
                           <td className="max-w-md text-ink-2">{j.scope || '—'}</td>
                           <td>{j.group ? <GroupTag group={j.group} /> : <span className="text-ink-4">—</span>}</td>
                           <td className="r">{aed(j.amount)}</td>
                           <td><Badge tone={STAGE_META[st].tone}>{st}</Badge></td>
                         </tr>
+                        {o && (
+                          <tr className="bg-brand-50/40">
+                            <td colSpan={6} className="pl-17">
+                              <dl className="grid grid-cols-2 gap-x-6 gap-y-1 py-1 text-xs sm:grid-cols-4">
+                                {([
+                                  ['Client', j.client || '—'], ['Type', j.type || '—'], ['Status in sheet', j.status || '—'], ['Amount', aed(j.amount)],
+                                  ['Visit planned', date(j.svPlanned)], ['Visit done', date(j.svCompleted)], ['Report', date(j.reportDate)], ['Proposal', date(j.proposalDate)],
+                                ] as const).map(([l, v]) => <div key={l}><dt className="text-ink-3">{l}</dt><dd className="font-medium text-ink-2">{v}</dd></div>)}
+                              </dl>
+                              {j.remarks && <div className="mt-1.5 rounded-md bg-slate-100 px-3 py-1.5 text-xs text-ink-2"><span className="font-semibold">Remarks: </span>{j.remarks}</div>}
+                              {j.type === 'Site Visit' && j.client && (
+                                <button onClick={(e) => { e.stopPropagation(); go('tracker', { client: j.client, period: 'all', month: 'all', stages: [], dateField: '', view: 'list' }, '/tracker') }}
+                                  className="mt-2 mb-1 inline-flex items-center gap-1 rounded-md bg-white px-2.5 py-1 text-xs font-medium text-brand-600 ring-1 ring-brand-600/30 hover:bg-brand-50">
+                                  Open in Field Tracker <ArrowRight className="size-3.5" />
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        )}
+                        </Fragment>
                       )
                     })}
                   </Fragment>

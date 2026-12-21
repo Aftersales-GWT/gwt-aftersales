@@ -269,6 +269,15 @@ export function ExpandControls({ onExpand, onCollapse, className }: { onExpand: 
   )
 }
 
+/** Filter chip for a single client / project picked by clicking a row; ✕ clears it. */
+export function PickChip({ label, value, onClear }: { label: string; value: string; onClear: () => void }) {
+  return (
+    <Field label={label}>
+      <button onClick={onClear} title={`Show all (clear ${label.toLowerCase()})`} className="inline-flex h-9 max-w-64 items-center gap-1.5 rounded-md bg-brand-50 px-3 text-sm font-medium text-brand-600 hover:bg-brand-50/70"><span className="truncate">{value}</span><span aria-hidden>✕</span></button>
+    </Field>
+  )
+}
+
 export function useExpand(initial: string[] = []) {
   const [open, setOpen] = useState<Set<string>>(new Set(initial))
   return {

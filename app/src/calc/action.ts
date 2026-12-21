@@ -43,6 +43,7 @@ export function renewals(orders: Order[], f: TrackFilter) {
     .filter((r) => {
       // "All" here means AMC + O&M — the only groups with renewable contracts
       if (f.grp === 'all' ? !['AMC', 'O&M'].includes(r.group) : r.group !== f.grp) return false
+      if (f.client && r.client !== f.client) return false
       const closed = CLOSED_CONTRACT.includes(r.status)
       if (f.status === 'open' && closed) return false
       if (f.status === 'closed' && !closed) return false
@@ -58,6 +59,7 @@ export function invoiceTracking(invoices: Invoice[], f: TrackFilter) {
   return invoices
     .filter((r) => {
       if (f.grp !== 'all' && r.group !== f.grp) return false
+      if (f.client && r.client !== f.client) return false
       if (f.status === 'open' && r.invAmt > 0) return false // open = not yet invoiced
       if (f.status === 'closed' && r.invAmt === 0) return false
       if (r.invPlan === 0 && r.invAmt === 0) return false
@@ -82,6 +84,7 @@ export function paymentTracking(invoices: Invoice[], f: TrackFilter) {
   return invoices
     .filter((r) => {
       if (f.grp !== 'all' && r.group !== f.grp) return false
+      if (f.client && r.client !== f.client) return false
       if (r.invAmt === 0) return false
       if (f.status === 'open' && r.payDue <= 0) return false
       if (f.status === 'closed' && r.payDue > 0) return false

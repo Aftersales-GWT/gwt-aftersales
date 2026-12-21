@@ -1,7 +1,7 @@
 import clsx from 'clsx'
 import { CalendarClock, ChevronDown, ChevronRight, Coins, FileWarning, Hash, Wallet } from 'lucide-react'
 import { Fragment, useMemo, type ReactNode } from 'react'
-import { Badge, Card, Empty, ExpandControls, Expander, Field, FilterBar, Flow, FlowArrow, FlowCard, FlowSplit, StatusDot, GroupTag, Kpi, KpiGrid, Page, Segmented, Select, TableWrap, Toggle, groupOptions, monthOptions, linkRow, toggleRow, useExpand, yearOptions, type Opt, type Tone } from '../components/ui'
+import { Badge, Card, Empty, ExpandControls, Expander, Field, FilterBar, Flow, FlowArrow, FlowCard, FlowSplit, StatusDot, GroupTag, Kpi, KpiGrid, Page, PickChip, Segmented, Select, TableWrap, Toggle, groupOptions, monthOptions, linkRow, toggleRow, useExpand, yearOptions, type Opt, type Tone } from '../components/ui'
 import {
   cashInflow, contractValue, invoiceFlow, paymentFlow, groupTree, invState, invTrackDate, invoiceTracking, paymentTracking, renewals, splitTill, type InvState,
 } from '../calc/action'
@@ -38,6 +38,7 @@ function TrackFilters({ f, set, reset, years, groups, statusLabels, rangeLabel }
       <Field label=" "><Toggle checked={f.till} disabled={f.month === 'all'} onChange={(v) => set({ till: v })} label="Till month" /></Field>
       <Field label={rangeLabel}><Select value={f.range} onChange={(v) => set({ range: v as TrackFilter['range'], ...(v !== 'all' && { year: 'all', month: 'all', till: false }) })} options={RANGES} /></Field>
       <Field label="Group"><Select value={f.grp} onChange={(v) => set({ grp: v })} options={groups} /></Field>
+      {f.client && <PickChip label="Client" value={f.client} onClear={() => set({ client: '' })} />}
       {(f.timing !== 'all' || f.targeted) && (
         <Field label="Card filter">
           <button onClick={() => set({ timing: 'all', targeted: false })} className="inline-flex h-8 items-center gap-1.5 rounded-full bg-navy-900 px-3 text-[12.5px] font-medium text-white hover:bg-navy-800" title="Clear the card filter">
