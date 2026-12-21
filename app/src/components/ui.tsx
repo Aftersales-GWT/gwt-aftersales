@@ -1,5 +1,7 @@
 import clsx from 'clsx'
-import { AlertOctagon, AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, CheckCircle2, ChevronDown, ChevronRight, Clock, Inbox, RotateCcw, type LucideIcon } from 'lucide-react'
+import { AlertOctagon, AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, CheckCircle2, ChevronDown, ChevronRight, Clock, Eye, EyeOff, Inbox, RotateCcw, type LucideIcon } from 'lucide-react'
+import { useLocation } from 'react-router-dom'
+import { useChartStore } from '../store/charts'
 import { useState, type ReactNode } from 'react'
 import { GROUPS, MONTHS, groupColor } from '../lib/constants'
 import { useSortStore, type SortState } from '../store/sorts'
@@ -13,31 +15,51 @@ export function Page({ title, subtitle, actions, children }: { title: string; su
           <h1 className="text-[22px] font-semibold tracking-tight text-ink">{title}</h1>
           {subtitle && <p className="mt-0.5 text-sm text-ink-3">{subtitle}</p>}
         </div>
-        {actions && <div className="no-print flex flex-wrap items-center gap-2">{actions}</div>}
+        {actions && <div className="no-print flex flex-wrap items-end gap-x-3 gap-y-2">{actions}</div>}
       </div>
       {children}
     </div>
   )
 }
 
-export function Card({ title, subtitle, right, children, className, pad = true }: { title?: ReactNode; subtitle?: ReactNode; right?: ReactNode; children: ReactNode; className?: string; pad?: boolean }) {
+export function Card({ title, subtitle, right, children, className, pad = true, chart }: { title?: ReactNode; subtitle?: ReactNode; right?: ReactNode; children: ReactNode; className?: string; pad?: boolean; chart?: string }) {
+  // A chart card can be hidden with its own button or the top-bar switch; the choice is remembered per page
+  const path = useLocation().pathname
+  const id = chart ? `${path}|${chart}` : ''
+  const hidden = useChartStore((st) => (id ? (st.own[id] ?? st.all) : false))
+  const toggle = useChartStore((st) => st.toggle)
   return (
-    <section className={clsx('card rounded-xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)]', className)}>
-      {(title || right) && (
-        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
+    <section className={clsx('card rounded-xl border border-slate-200/80 bg-white shadow-[0_1px_3px_rgba(11,37,69,0.06)]', hidden && 'no-print', className)}>
+      {(title || right || chart) && (
+        <header className={clsx('flex flex-wrap items-center justify-between gap-2 rounded-t-xl bg-navy-50/70 px-4 py-3', hidden ? 'rounded-b-xl' : 'border-b border-navy-100/70')}>
           <div className="min-w-0">
-            {title && <h2 className="text-[14px] font-semibold text-ink">{title}</h2>}
-            {subtitle && <p className="text-xs text-ink-3">{subtitle}</p>}
+            {title && <h2 className="text-[14px] font-semibold text-navy-900">{title}</h2>}
+            {subtitle && !hidden && <p className="text-xs text-ink-3">{subtitle}</p>}
           </div>
-          {right && <div className="flex items-center gap-2">{right}</div>}
+          {(right || chart) && (
+            <div className="flex items-center gap-2">
+              {!hidden && right}
+              {chart && (
+                <button type="button" onClick={() => toggle(id)} title={hidden ? 'Show this chart' : 'Hide this chart'}
+                  className="no-print inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium text-ink-3 hover:bg-white hover:text-ink">
+                  {hidden ? <><Eye className="size-3.5" />Show chart</> : <><EyeOff className="size-3.5" />Hide</>}
+                </button>
+              )}
+            </div>
+          )}
         </header>
       )}
-      <div className={clsx(pad && 'p-4')}>{children}</div>
+      {!hidden && <div className={clsx(pad && 'p-4')}>{children}</div>}
     </section>
   )
 }
 
 /* ── KPIs ───────────────────────────────────────────────────────────── */
+const BRAND = '#008dc4'
+/** Themed card fill: a soft brand-blue wash, so the figures stand out from the white panels. */
+const TINT = 'linear-gradient(135deg, #dcedf8 0%, #f2f8fc 100%)'
+/** The same wash in any colour (flow cards use their stage colour). */
+const tint = (c: string) => `linear-gradient(135deg, color-mix(in srgb, ${c} 15%, white) 0%, color-mix(in srgb, ${c} 4%, white) 100%)`
 export function KpiGrid({ children, cols = 6 }: { children: ReactNode; cols?: number }) {
   const c = { 3: 'lg:grid-cols-3', 4: 'lg:grid-cols-4', 5: 'lg:grid-cols-5', 6: 'lg:grid-cols-6', 8: 'lg:grid-cols-4 xl:grid-cols-8' }[cols] ?? 'lg:grid-cols-6'
   return <div className={clsx('grid grid-cols-2 gap-3 md:grid-cols-3', c)}>{children}</div>
@@ -50,17 +72,18 @@ export function Kpi({ label, value, sub, icon: Icon, tone, accent, onClick, sele
       onClick={onClick}
       title={hint ?? (onClick ? (selected ? 'Click again to clear this filter' : 'Click to filter by this') : undefined)}
       className={clsx(
-        'card relative flex flex-col justify-start overflow-hidden rounded-xl border bg-white px-4 py-3.5 text-left shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition',
-        selected ? 'border-navy-900 ring-2 ring-navy-900/15' : 'border-slate-200/80',
-        onClick && !selected && 'cursor-pointer hover:border-slate-300 hover:shadow-sm',
+        'card relative flex flex-col justify-start overflow-hidden rounded-xl border py-3.5 pr-4 pl-5 text-left shadow-[0_1px_3px_rgba(11,37,69,0.08)] transition',
+        selected ? 'border-navy-900 ring-2 ring-navy-900/25' : 'border-brand/20',
+        onClick && !selected && 'cursor-pointer hover:border-brand/45 hover:shadow-md',
       )}
+      style={{ background: TINT }}
     >
-      {accent && <span className="absolute inset-y-0 left-0 w-1" style={{ background: accent }} />}
+      <span className="absolute inset-y-0 left-0 w-1" style={{ background: accent ?? (tone ? TONE[tone].dot : BRAND) }} />
       <div className="flex w-full items-center justify-between gap-2">
-        <span className="text-[11px] font-semibold tracking-wide text-ink-3 uppercase">{label}</span>
-        {Icon && <Icon className="size-4 text-ink-4" strokeWidth={2} />}
+        <span className="text-[11px] font-semibold tracking-wide text-navy-700 uppercase">{label}</span>
+        {Icon && <span className="rounded-lg bg-white/80 p-1.5 shadow-xs"><Icon className="size-4 text-brand-600" strokeWidth={2} /></span>}
       </div>
-      <div className="mt-1.5 text-[22px] leading-tight font-semibold tracking-tight text-ink">{value}</div>
+      <div className="mt-1 text-[24px] leading-tight font-bold tracking-tight text-navy-900">{value}</div>
       {sub && <div className="mt-1 flex items-center gap-1.5 text-xs text-ink-3">{tone && <StatusDot tone={tone} />}{sub}</div>}
     </Tag>
   )
@@ -110,6 +133,15 @@ export function FilterBar({ children, onReset }: { children: ReactNode; onReset?
         </button>
       )}
     </div>
+  )
+}
+
+/** The Reset link on its own, for filters placed beside a page heading. */
+export function ResetButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button onClick={onClick} className="inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-ink-3 hover:bg-white hover:text-ink">
+      <RotateCcw className="size-3.5" /> Reset
+    </button>
   )
 }
 
@@ -182,7 +214,7 @@ export function GroupChips({ value, onChange, counts, groups = [...GROUPS], allL
     <div className="flex flex-wrap gap-1.5">
       {['all', ...groups].map((g) => {
         const on = value === g
-        const n = g === 'all' ? undefined : counts?.[g]
+        const n = g === 'all' ? (counts ? groups.reduce((a, x) => a + (counts[x] ?? 0), 0) : undefined) : counts?.[g]
         return (
           <button
             key={g}
@@ -376,15 +408,16 @@ export function FlowCard({ label, primary, secondary, sub, accent, selected, onC
       onClick={onClick}
       title={onClick ? (selected ? 'Click again to clear this filter' : 'Click to filter by this') : undefined}
       className={clsx(
-        'card relative flex min-w-[150px] flex-1 flex-col justify-start overflow-hidden rounded-xl border bg-white px-4 py-3 text-left shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition',
-        selected ? 'border-navy-900 ring-2 ring-navy-900/15' : 'border-slate-200/80',
-        onClick && !selected && 'hover:border-slate-300 hover:shadow-sm',
+        'card relative flex min-w-[150px] flex-1 flex-col justify-start overflow-hidden rounded-xl border px-4 py-3 text-left shadow-[0_1px_3px_rgba(11,37,69,0.08)] transition',
+        selected ? 'border-navy-900 ring-2 ring-navy-900/25' : 'border-slate-300/60',
+        onClick && !selected && 'hover:border-slate-400 hover:shadow-md',
         className,
       )}
+      style={{ background: accent ? tint(accent) : TINT }}
     >
       {accent && <span className="absolute inset-x-0 top-0 h-1" style={{ background: accent }} />}
-      <div className="text-[11px] font-semibold tracking-wide text-ink-3 uppercase">{label}</div>
-      <div className="mt-1 text-[22px] leading-tight font-semibold tracking-tight whitespace-nowrap text-ink">{primary}</div>
+      <div className="text-[11px] font-semibold tracking-wide text-navy-700 uppercase">{label}</div>
+      <div className="mt-1 text-[24px] leading-tight font-bold tracking-tight whitespace-nowrap text-navy-900">{primary}</div>
       {secondary && <div className="mt-0.5 text-[13px] font-medium text-ink-2">{secondary}</div>}
       {sub && <div className="mt-1 flex items-center gap-1.5 text-xs text-ink-3">{sub}</div>}
     </Tag>
@@ -395,16 +428,16 @@ export function FlowCard({ label, primary, secondary, sub, accent, selected, onC
 export function FlowSplit({ label, total, parts, className, selected, onClick }: { label: string; total?: ReactNode; parts: { label: string; primary: ReactNode; secondary?: ReactNode; tone?: Tone; onClick?: () => void; selected?: boolean }[]; className?: string; selected?: boolean; onClick?: () => void }) {
   const hint = (on?: boolean) => (on ? 'Click again to clear this filter' : 'Click to filter by this')
   return (
-    <div className={clsx('card min-w-[260px] flex-[1.6] rounded-xl border bg-white px-2 py-2 shadow-[0_1px_2px_rgba(16,24,40,0.04)]', selected ? 'border-navy-900 ring-2 ring-navy-900/15' : 'border-slate-200/80', className)}>
+    <div className={clsx('card min-w-[260px] flex-[1.6] rounded-xl border px-2 py-2 shadow-[0_1px_3px_rgba(11,37,69,0.08)]', selected ? 'border-navy-900 ring-2 ring-navy-900/25' : 'border-brand/20', className)} style={{ background: TINT }}>
       {onClick ? (
-        <button onClick={onClick} title={hint(selected)} className="flex w-full items-baseline justify-between gap-2 rounded-lg px-2 py-1 text-left hover:bg-slate-50">
-          <span className="text-[11px] font-semibold tracking-wide text-ink-3 uppercase">{label}</span>
-          {total && <span className="text-[13px] font-semibold text-ink">{total}</span>}
+        <button onClick={onClick} title={hint(selected)} className="flex w-full items-baseline justify-between gap-2 rounded-lg px-2 py-1 text-left hover:bg-white/60">
+          <span className="text-[11px] font-semibold tracking-wide text-navy-700 uppercase">{label}</span>
+          {total && <span className="text-[13px] font-semibold text-navy-900">{total}</span>}
         </button>
       ) : (
         <div className="flex items-baseline justify-between gap-2 px-2 py-1">
-          <span className="text-[11px] font-semibold tracking-wide text-ink-3 uppercase">{label}</span>
-          {total && <span className="text-[13px] font-semibold text-ink">{total}</span>}
+          <span className="text-[11px] font-semibold tracking-wide text-navy-700 uppercase">{label}</span>
+          {total && <span className="text-[13px] font-semibold text-navy-900">{total}</span>}
         </div>
       )}
       <div className="mt-0.5 grid grid-cols-2 gap-1">
@@ -412,9 +445,9 @@ export function FlowSplit({ label, total, parts, className, selected, onClick }:
           const T = p.onClick ? 'button' : 'div'
           return (
             <T key={p.label} onClick={p.onClick} title={p.onClick ? hint(p.selected) : undefined}
-              className={clsx('rounded-lg px-2 py-1.5 text-left transition', p.selected ? 'bg-navy-900/6 ring-2 ring-navy-900/40' : p.onClick && 'hover:bg-slate-50')}>
+              className={clsx('rounded-lg bg-white/70 px-2 py-1.5 text-left transition', p.selected ? 'ring-2 ring-navy-900/50' : p.onClick && 'hover:bg-white')}>
               <div className="flex items-center gap-1.5 text-xs font-medium text-ink-2">{p.tone && <StatusDot tone={p.tone} />}{p.label}</div>
-              <div className="mt-0.5 text-[17px] leading-tight font-semibold tracking-tight whitespace-nowrap text-ink">{p.primary}</div>
+              <div className="mt-0.5 text-[18px] leading-tight font-bold tracking-tight whitespace-nowrap text-navy-900">{p.primary}</div>
               {p.secondary && <div className="text-xs text-ink-3">{p.secondary}</div>}
             </T>
           )

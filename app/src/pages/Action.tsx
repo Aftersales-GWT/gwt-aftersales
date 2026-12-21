@@ -85,6 +85,7 @@ function RenewalTable({ rows: all }: { rows: Order[] }) {
     <TableWrap max={620}>
       <table className="tbl">
         <thead><tr><SortTh k="client" sort={sort} text>Client</SortTh><SortTh k="proj" sort={sort} text>Project</SortTh><SortTh k="group" sort={sort} text>Group</SortTh><SortTh k="start" sort={sort}>Start</SortTh><SortTh k="end" sort={sort} text>End</SortTh><SortTh k="end" sort={sort} text>Urgency</SortTh><SortTh k="value" sort={sort} className="r">Value</SortTh><SortTh k="status" sort={sort} text>Status</SortTh></tr></thead>
+        <tbody className="totals"><tr><td colSpan={6}>Total — {plural(rows.length, 'contract')}</td><td className="r">{aed(rows.reduce((s, r) => s + contractValue(r), 0))}</td><td /></tr></tbody>
         <tbody>
           {rows.map((r, i) => {
             const u = urgency(r.endDate)
@@ -102,7 +103,6 @@ function RenewalTable({ rows: all }: { rows: Order[] }) {
             )
           })}
         </tbody>
-        <tfoot><tr><td colSpan={6}>Total — {plural(rows.length, 'contract')}</td><td className="r">{aed(rows.reduce((s, r) => s + contractValue(r), 0))}</td><td /></tr></tfoot>
       </table>
     </TableWrap>
   )
@@ -168,6 +168,7 @@ function TreeTable<T extends Invoice>({ rows, cols, label, sortId }: { rows: T[]
       <TableWrap max={640}>
         <table className="tbl">
           <thead><tr><SortTh k="label" sort={sort} text>Group / client / invoice</SortTh>{cols.map((c, i) => c.v ? <SortTh key={c.head} k={String(i)} sort={sort} text={!c.r && c.head === 'Status'} className={c.r ? 'r' : ''}>{c.head}</SortTh> : <th key={c.head} className={c.r ? 'r' : ''}>{c.head}</th>)}</tr></thead>
+          <tbody className="totals"><tr><td>Total — {plural(rows.length, 'item')}</td>{cols.map((c) => <td key={c.head} className={c.r ? 'r' : ''}>{c.sum?.(rows)}</td>)}</tr></tbody>
           <tbody>
             {tree.map((g) => (
               <Fragment key={g.key}>
@@ -202,7 +203,6 @@ function TreeTable<T extends Invoice>({ rows, cols, label, sortId }: { rows: T[]
               </Fragment>
             ))}
           </tbody>
-          <tfoot><tr><td>Total — {plural(rows.length, 'item')}</td>{cols.map((c) => <td key={c.head} className={c.r ? 'r' : ''}>{c.sum?.(rows)}</td>)}</tr></tfoot>
         </table>
       </TableWrap>
     </div>
@@ -384,6 +384,14 @@ export function CashInflow() {
                   <SortTh k="total" sort={sort} className="r">Total</SortTh>
                 </tr>
               </thead>
+              <tbody className="totals">
+                <tr>
+                  <td>Total</td>
+                  <td className="r">{v(d.total.overdue, d.total.overdueF)}</td>
+                  {d.total.cols.map((x, i) => <td key={i} className="r">{v(x, d.total.colsF[i])}</td>)}
+                  <td className="r">{compact(d.totalSum)}</td>
+                </tr>
+              </tbody>
               <tbody>
                 {tree.map((g) => (
                   <Fragment key={g.key}>
@@ -424,14 +432,6 @@ export function CashInflow() {
                   </Fragment>
                 ))}
               </tbody>
-              <tfoot>
-                <tr>
-                  <td>Total</td>
-                  <td className="r">{v(d.total.overdue, d.total.overdueF)}</td>
-                  {d.total.cols.map((x, i) => <td key={i} className="r">{v(x, d.total.colsF[i])}</td>)}
-                  <td className="r">{compact(d.totalSum)}</td>
-                </tr>
-              </tfoot>
             </table>
           </TableWrap>
         ) : <Empty title="No outstanding amounts" />}

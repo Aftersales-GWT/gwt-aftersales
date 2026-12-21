@@ -89,6 +89,7 @@ export function OrderStatus() {
           <TableWrap max={720}>
             <table className="tbl">
               <thead><tr><SortTh k="proj" sort={sort} text>Client / project</SortTh><SortTh k="group" sort={sort} text>Group</SortTh><SortTh k="status" sort={sort} text>Status</SortTh><SortTh k="sales" sort={sort} text>Sales</SortTh><SortTh k="start" sort={sort}>Start</SortTh><SortTh k="end" sort={sort}>End</SortTh><SortTh k="pct" sort={sort}>Completion</SortTh><SortTh k="delay" sort={sort} className="r">Delay</SortTh><SortTh k="value" sort={sort} className="r">Value (incl. tax)</SortTh></tr></thead>
+              <tbody className="totals"><tr><td colSpan={8}>Total</td><td className="r">{money(d.rows.reduce((s, r) => s + r.orderValTax, 0))}</td></tr></tbody>
               <tbody>
                 {clients.map((c) => (
                   <Fragment key={c.client}>
@@ -132,7 +133,6 @@ export function OrderStatus() {
                   </Fragment>
                 ))}
               </tbody>
-              <tfoot><tr><td colSpan={8}>Total</td><td className="r">{money(d.rows.reduce((s, r) => s + r.orderValTax, 0))}</td></tr></tfoot>
             </table>
           </TableWrap>
         ) : <Empty title="No orders match these filters" hint="Try another year, group or status." />}

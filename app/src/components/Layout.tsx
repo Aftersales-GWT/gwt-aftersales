@@ -1,5 +1,6 @@
 import clsx from 'clsx'
-import { AlertTriangle, ChevronDown, Database, Download, Loader2, Menu, Printer, RefreshCw, X } from 'lucide-react'
+import { AlertTriangle, BarChart3, ChevronDown, Database, Download, Loader2, Menu, Printer, RefreshCw, X } from 'lucide-react'
+import { useChartStore } from '../store/charts'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import { SOURCES } from '../lib/sources'
@@ -136,6 +137,17 @@ function DataPanel({ onClose }: { onClose: () => void }) {
 
 const barBtn = 'inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium text-slate-200 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-50'
 
+/** Hide or show every chart on every page at once. */
+function ChartsSwitch() {
+  const hidden = useChartStore((st) => st.all)
+  const setAll = useChartStore((st) => st.setAll)
+  return (
+    <button className={clsx(barBtn, hidden && 'bg-white/15 text-white')} onClick={() => setAll(!hidden)} title={hidden ? 'Show the charts on every page' : 'Hide the charts on every page'} aria-pressed={hidden}>
+      <BarChart3 className="size-4" /><span className="hidden 2xl:inline">{hidden ? 'Show charts' : 'Hide charts'}</span>
+    </button>
+  )
+}
+
 export function Layout({ children, onExport, exporting }: { children: ReactNode; onExport: () => void; exporting: boolean }) {
   const { loading, status, warnings, load } = useData()
   const [menu, setMenu] = useState(false)
@@ -167,6 +179,7 @@ export function Layout({ children, onExport, exporting }: { children: ReactNode;
             </button>
             {panel && <DataPanel onClose={() => setPanel(false)} />}
           </div>
+          <ChartsSwitch />
           <button className={barBtn} onClick={() => load()} disabled={loading} title="Reload data from the sheets"><RefreshCw className="size-4" /><span className="hidden 2xl:inline">Refresh</span></button>
           {!LOCKED && <button className={barBtn} onClick={() => window.print()} title="Print or save this page as PDF"><Printer className="size-4" /><span className="hidden 2xl:inline">Print</span></button>}
           {/* In the Action Centre view the deck holds only the Action Centre pages */}

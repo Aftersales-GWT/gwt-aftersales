@@ -49,6 +49,7 @@ export function RcOverview() {
         <TableWrap max={640}>
           <table className="tbl">
             <thead><tr><SortTh k="name" sort={sort} text>Group / client</SortTh><SortTh k="invRaised" sort={sort} className="r">Invoice raised</SortTh><SortTh k="payColl" sort={sort} className="r">Payment collected</SortTh><SortTh k="balance" sort={sort} className="r">Balance</SortTh><SortTh k="payDue" sort={sort} className="r">Overdue</SortTh><SortTh k="notDue" sort={sort} className="r">Not due</SortTh><SortTh k="maxDaysOD" sort={sort} className="r">Max days overdue</SortTh></tr></thead>
+            <tbody className="totals"><tr><td>Total</td><td className="r">{money(t.invRaised)}</td><td className="r">{money(t.payColl)}</td><td className="r">{money(t.balance)}</td><td className="r">{money(t.payDue)}</td><td className="r">{money(t.notDue)}</td><td /></tr></tbody>
             <tbody>
               {groups.map((g) => (
                 <Fragment key={g.name}>
@@ -68,7 +69,6 @@ export function RcOverview() {
                 </Fragment>
               ))}
             </tbody>
-            <tfoot><tr><td>Total</td><td className="r">{money(t.invRaised)}</td><td className="r">{money(t.payColl)}</td><td className="r">{money(t.balance)}</td><td className="r">{money(t.payDue)}</td><td className="r">{money(t.notDue)}</td><td /></tr></tfoot>
           </table>
         </TableWrap>
       </Card>
@@ -129,6 +129,7 @@ export function ArRecovery() {
           <TableWrap max={720}>
             <table className="tbl">
               <thead><tr><SortTh k="client" sort={sort} text>Client / invoice</SortTh><SortTh k="grade" sort={sort} text>Grade</SortTh><SortTh k="invDate" sort={sort}>Invoice date</SortTh><SortTh k="dueDate" sort={sort}>Due date</SortTh><SortTh k="invoiced" sort={sort} className="r">Invoiced</SortTh><SortTh k="total" sort={sort} className="r">Outstanding</SortTh><SortTh k="days" sort={sort}>Days overdue</SortTh><th>Notes</th></tr></thead>
+              <tbody className="totals"><tr><td colSpan={5}>Total — {plural(d.invoiceCount, 'invoice')}</td><td className="r">{money(d.grand)}</td><td colSpan={2} /></tr></tbody>
               <tbody>
                 {arClients.map((c) => (
                   <Fragment key={c.client}>
@@ -159,7 +160,6 @@ export function ArRecovery() {
                   </Fragment>
                 ))}
               </tbody>
-              <tfoot><tr><td colSpan={5}>Total — {plural(d.invoiceCount, 'invoice')}</td><td className="r">{money(d.grand)}</td><td colSpan={2} /></tr></tfoot>
             </table>
           </TableWrap>
         ) : <Empty title="No receivables match these filters" />}
@@ -226,7 +226,7 @@ export function LatePayers() {
             </TableWrap>
           ) : <Empty title="No late payers match these filters" />}
         </Card>
-        <Card title="Average days late" subtitle="Top 10 clients" className="max-w-3xl">
+        <Card title="Average days late" subtitle="Top 10 clients" className="max-w-3xl" chart="Average days late">
           <HBarList fmt={(v) => `${v}d`} items={[...d.clients].sort((a, b) => b.avg - a.avg).slice(0, 10).map((c) => ({ key: c.name, label: <span title={c.name}>{c.name}</span>, value: c.avg, color: groupColor(c.group), hint: 'Show this client in the table', onClick: () => flash(`late-${c.name}`) }))} />
         </Card>
       </div>
@@ -264,6 +264,7 @@ function PvaTable({ d: full, planLabel, actLabel, tagBadges, tag = 'all', openCl
     <TableWrap max={640}>
       <table className="tbl">
         <thead><tr><SortTh k="name" sort={sort} text>Group / client</SortTh><SortTh k="plan" sort={sort} className="r">{planLabel}</SortTh><SortTh k="planCnt" sort={sort} className="r">#</SortTh><SortTh k="actual" sort={sort} className="r">{actLabel}</SortTh><SortTh k="actCnt" sort={sort} className="r">#</SortTh><SortTh k="var" sort={sort} className="r">Variance</SortTh><SortTh k="ach" sort={sort} className="r">Achieved</SortTh><th>Flags</th></tr></thead>
+        <tbody className="totals"><tr><td>Total</td><td className="r">{money(d.total.plan)}</td><td className="r">{d.total.planCnt}</td><td className="r">{money(d.total.actual)}</td><td className="r">{d.total.actCnt}</td><td className="r">{money(d.total.actual - d.total.plan)}</td><td className="r">{pct(d.total.actual, d.total.plan)}</td><td /></tr></tbody>
         <tbody>
           {groups.map((g) => (
             <Fragment key={g.group}>
@@ -291,7 +292,6 @@ function PvaTable({ d: full, planLabel, actLabel, tagBadges, tag = 'all', openCl
             </Fragment>
           ))}
         </tbody>
-        <tfoot><tr><td>Total</td><td className="r">{money(d.total.plan)}</td><td className="r">{d.total.planCnt}</td><td className="r">{money(d.total.actual)}</td><td className="r">{d.total.actCnt}</td><td className="r">{money(d.total.actual - d.total.plan)}</td><td className="r">{pct(d.total.actual, d.total.plan)}</td><td /></tr></tfoot>
       </table>
     </TableWrap>
     </>

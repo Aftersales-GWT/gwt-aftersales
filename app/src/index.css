@@ -10,12 +10,14 @@
   --color-ink-4: #9ca3af;
   --color-line: #e7e7e7;
   --color-line-2: #c2c2c2;
-  --color-canvas: #f4f6f9;
+  --color-canvas: #e9eef5;
 
   --color-navy-950: #071a30;
   --color-navy-900: #0b2545;
   --color-navy-800: #12345e;
   --color-navy-700: #1b4777;
+  --color-navy-100: #d6e1ee;
+  --color-navy-50: #eef3f9;
   --color-brand: #008dc4;
   --color-brand-600: #0072a3;
   --color-brand-50: #e6f4fa;
@@ -58,7 +60,7 @@ body {
   @apply w-full border-collapse text-[13px];
 }
 .tbl thead th {
-  @apply sticky top-0 z-10 border-b border-line bg-slate-50 px-3 py-2.5 text-left text-[11px] font-semibold tracking-wide text-ink-3 uppercase;
+  @apply sticky top-0 z-10 border-b border-navy-100 bg-[#e6edf6] px-3 py-2.5 text-left text-[11px] font-semibold tracking-wide text-navy-800 uppercase;
 }
 .tbl tbody td {
   @apply border-b border-slate-100 px-3 py-2.5 align-middle;
@@ -68,6 +70,13 @@ body {
 }
 .tbl tfoot td {
   @apply border-t-2 border-slate-200 bg-slate-50 px-3 py-2.5 font-semibold;
+}
+/* Totals row, placed straight under the headings */
+.tbl tbody.totals td {
+  @apply border-b-2 border-brand/25 bg-brand-50 font-semibold text-navy-900;
+}
+.tbl tbody.totals tr:hover > td {
+  @apply bg-brand-50;
 }
 .tbl .r {
   @apply text-right;

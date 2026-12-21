@@ -60,6 +60,7 @@ export function SalesOverview() {
         <TableWrap>
           <table className="tbl">
             <thead><tr><SortTh k="name" sort={sort} text>Group / client</SortTh><SortTh k="received" sort={sort} className="r">Orders</SortTh><SortTh k="orderVal" sort={sort} className="r">Order value</SortTh><SortTh k="invPlan" sort={sort} className="r">Invoice plan</SortTh><SortTh k="avgMonthly" sort={sort} className="r">Avg / month</SortTh><SortTh k="invRaised" sort={sort} className="r">Invoices raised</SortTh><SortTh k="pct" sort={sort} className="r">Raised vs plan</SortTh></tr></thead>
+            <tbody className="totals"><tr><td>Total</td><td className="r">{d.total.received}</td><td className="r">{money(d.total.orderVal)}</td><td className="r">{money(d.total.invPlan)}</td><td className="r">{money(d.total.invPlan / 12)}</td><td className="r">{money(d.total.invRaised)}</td><td className="r">{pct(d.total.invRaised, d.total.invPlan)}</td></tr></tbody>
             <tbody>
               {table.map((g) => (
                 <Fragment key={g.group}>
@@ -83,7 +84,6 @@ export function SalesOverview() {
                 </Fragment>
               ))}
             </tbody>
-            <tfoot><tr><td>Total</td><td className="r">{d.total.received}</td><td className="r">{money(d.total.orderVal)}</td><td className="r">{money(d.total.invPlan)}</td><td className="r">{money(d.total.invPlan / 12)}</td><td className="r">{money(d.total.invRaised)}</td><td className="r">{pct(d.total.invRaised, d.total.invPlan)}</td></tr></tfoot>
           </table>
         </TableWrap>
       </Card>
@@ -122,6 +122,7 @@ export function SalesHistory() {
               <tr><SortTh k="name" sort={sort} text rowSpan={2}>Group / client</SortTh>{d.years.map((y) => <th key={y} colSpan={3} className="text-center! border-l border-line">{y}</th>)}</tr>
               <tr>{d.years.map((y, i) => <Fragment key={y}><SortTh k={`${i}:count`} sort={sort} className="r border-l border-line">Orders</SortTh><SortTh k={`${i}:value`} sort={sort} className="r">Value</SortTh><SortTh k={`${i}:invoiced`} sort={sort} className="r">Invoiced</SortTh></Fragment>)}</tr>
             </thead>
+            <tbody className="totals"><tr><td>Total</td>{d.totals.map((t) => <Fragment key={t.year}><td className="r">{t.count}</td><td className="r">{aed(t.value)}</td><td className="r">{aed(t.invoiced)}</td></Fragment>)}</tr></tbody>
             <tbody>
               {histRows.map((g) => (
                 <Fragment key={g.group}>
@@ -138,7 +139,6 @@ export function SalesHistory() {
                 </Fragment>
               ))}
             </tbody>
-            <tfoot><tr><td>Total</td>{d.totals.map((t) => <Fragment key={t.year}><td className="r">{t.count}</td><td className="r">{aed(t.value)}</td><td className="r">{aed(t.invoiced)}</td></Fragment>)}</tr></tfoot>
           </table>
         </TableWrap>
       </Card>

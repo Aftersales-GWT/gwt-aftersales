@@ -3,7 +3,7 @@ import { Fragment, useMemo, useState } from 'react'
 import { OrderDetail } from '../components/OrderDetail'
 import { dashOrderVal } from '../lib/sortVals'
 import { BarCard, HBarList } from '../components/charts'
-import { Badge, Card, Empty, Field, FilterBar, GroupTag, Kpi, KpiGrid, Page, Select, TableWrap, CardLink, ExpandControls, SortTh, groupOptions, monthOptions, sortRows, toggleRow, useExpand, useSort, yearOptions } from '../components/ui'
+import { Badge, Card, Empty, Field, ResetButton, GroupTag, Kpi, KpiGrid, Page, Select, TableWrap, CardLink, ExpandControls, SortTh, groupOptions, monthOptions, sortRows, toggleRow, useExpand, useSort, yearOptions } from '../components/ui'
 import { dashboard } from '../calc/misc'
 import { delayDays } from '../calc/orders'
 import { MONTHS, groupColor, hasText } from '../lib/constants'
@@ -40,12 +40,13 @@ export function Dashboard() {
   const shown = useMemo(() => sortRows(d.orderRows, sort.s, dashOrderVal).slice(0, 25), [d.orderRows, sort.s])
 
   return (
-    <Page title="Dashboard" subtitle={`Click a card to open its details · Invoicing, collections and orders${f.year !== 'all' ? ` · ${f.year}` : ''}${f.group !== 'all' ? ` · ${f.group}` : ''}`}>
-      <FilterBar onReset={reset}>
+    <Page title="Dashboard" subtitle={`Click a card to open its details · Invoicing, collections and orders${f.year !== 'all' ? ` · ${f.year}` : ''}${f.group !== 'all' ? ` · ${f.group}` : ''}`}
+      actions={<>
         <Field label="Year"><Select value={f.year} onChange={(v) => set({ year: v })} options={yearOptions(years)} /></Field>
         <Field label="Month"><Select value={f.month} onChange={(v) => set({ month: v })} options={monthOptions()} /></Field>
         <Field label="Group"><Select value={f.group} onChange={(v) => set({ group: v })} options={groupOptions()} /></Field>
-      </FilterBar>
+        <ResetButton onClick={reset} />
+      </>}>
 
       <KpiGrid>
         <Kpi label="Total invoiced" value={aed(k.totalInv)} sub={plural(k.invCount, 'invoice')} icon={Banknote} accent={PLAN} hint="Open Invoice Tracking: invoiced items" onClick={() => go('invoiceTracking', { ...track, status: 'closed' }, '/finance/invoices')} />
@@ -82,16 +83,16 @@ export function Dashboard() {
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-4">
-        <Card title={<CardLink onClick={() => go('ar', { group: f.group, status: 'all', aging: 'all', client: '' }, '/finance/ar')}>AR aging</CardLink>} subtitle={`Open receivables · ${aed(d.totalOpen)}`}>
+        <Card title={<CardLink onClick={() => go('ar', { group: f.group, status: 'all', aging: 'all', client: '' }, '/finance/ar')}>AR aging</CardLink>} subtitle={`Open receivables · ${aed(d.totalOpen)}`} chart="AR aging">
           <HBarList fmt={aed} items={d.aging.map((a, i) => ({ key: a.label, label: a.label, value: a.amt, color: AGING_RAMP[i], sub: `${a.pct}%`, hint: `Open AR & Recovery: ${a.label}`, onClick: () => go('ar', { group: f.group, status: 'all', aging: DASH_AGING_KEYS[i], client: '' }, '/finance/ar') }))} />
         </Card>
-        <Card title={<CardLink onClick={() => go('orders', { group: f.group, year: f.year, status: 'all', client: '' }, '/ops/orders')}>Order pipeline</CardLink>} subtitle={plural(d.orderCount, 'order')}>
+        <Card title={<CardLink onClick={() => go('orders', { group: f.group, year: f.year, status: 'all', client: '' }, '/ops/orders')}>Order pipeline</CardLink>} subtitle={plural(d.orderCount, 'order')} chart="Order pipeline">
           <HBarList fmt={(v) => String(v)} items={d.pipeline.map((p, i) => ({ key: p.label, label: p.label, value: p.value, hint: `Open Order Status: ${p.label.toLowerCase()}`, onClick: () => go('orders', { group: f.group, year: f.year, status: PIPE_STATUS[i], client: '' }, '/ops/orders') }))} />
         </Card>
-        <Card title={<CardLink onClick={() => go('ar', { group: f.group, status: 'Overdue', aging: 'all', client: '' }, '/finance/ar')}>Top late payers</CardLink>} subtitle="Overdue amount by client">
+        <Card title={<CardLink onClick={() => go('ar', { group: f.group, status: 'Overdue', aging: 'all', client: '' }, '/finance/ar')}>Top late payers</CardLink>} subtitle="Overdue amount by client" chart="Top late payers">
           <HBarList fmt={aed} empty="No overdue invoices" items={d.topLate.map((c) => ({ key: c.name, label: <span title={c.name}>{c.name}</span>, value: c.amt, sub: `${c.maxDays}d`, hint: `Open AR & Recovery for ${c.name}`, onClick: () => go('ar', { group: f.group, status: 'Overdue', aging: 'all', grade: 'all', notesOnly: false, client: c.name }, '/finance/ar') }))} />
         </Card>
-        <Card title={<CardLink onClick={() => go('ar', { group: 'all', status: 'all', aging: 'all', client: '' }, '/finance/ar')}>AR by group</CardLink>} subtitle="Open receivables">
+        <Card title={<CardLink onClick={() => go('ar', { group: 'all', status: 'all', aging: 'all', client: '' }, '/finance/ar')}>AR by group</CardLink>} subtitle="Open receivables" chart="AR by group">
           <HBarList fmt={aed} empty="No open receivables" items={d.arByGroup.map((g) => ({ key: g.group, label: <GroupTag group={g.group} />, value: g.amt, color: groupColor(g.group), hint: `Open AR & Recovery for ${g.group}`, onClick: () => go('ar', { group: g.group, status: 'all', aging: 'all', client: '' }, '/finance/ar') }))} />
         </Card>
       </div>

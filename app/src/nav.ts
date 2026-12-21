@@ -8,7 +8,7 @@ export interface NavGroup { label: string; items: NavItem[]; more?: NavItem[] }
 
 export const NAV: NavGroup[] = [
   {
-    label: 'Overview',
+    label: 'Dashboard',
     items: [
       { path: '/', label: 'Dashboard', icon: Gauge, desc: 'Key numbers across invoicing, collections and orders' },
       { path: '/cover', label: 'Cover', icon: PresentationIcon, desc: 'Review meeting cover page' },

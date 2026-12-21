@@ -33,7 +33,8 @@ type Cell = PptxGenJS.TableCell
 const hdr = (t: string, align: 'left' | 'right' = 'left'): Cell => ({ text: t, options: { bold: true, color: 'FFFFFF', fill: { color: NAVY }, align, fontSize: 9 } })
 const c = (t: string | number, o: Partial<PptxGenJS.TableCellProps> = {}): Cell => ({ text: String(t), options: { fontSize: 9, color: INK, ...o } })
 const r = (t: string | number, o: Partial<PptxGenJS.TableCellProps> = {}) => c(t, { align: 'right', ...o })
-const tot = (t: string | number, align: 'left' | 'right' = 'right'): Cell => ({ text: String(t), options: { bold: true, fontSize: 9, fill: { color: 'F1F5F9' }, align } })
+const TOT_FILL = 'E6F4FA'
+const tot = (t: string | number, align: 'left' | 'right' = 'right'): Cell => ({ text: String(t), options: { bold: true, fontSize: 9, fill: { color: TOT_FILL }, align } })
 
 /* ── Subtitle text: every filter that is set, the way the page shows it ── */
 const yr = (y: string) => (y === 'all' ? 'All years' : y)
@@ -104,7 +105,7 @@ export async function exportPpt() {
       const x = 0.5 + i * (w + 0.15)
       // Long values ("AED 14.39M · 89%") shrink to stay on one line
       const size = Math.max(11, Math.min(18, Math.floor(((w - 0.3) * 72) / (value.length * 0.56))))
-      s.addShape(pptx.ShapeType.roundRect, { x, y, w, h: 0.85, fill: { color: 'F8FAFC' }, line: { color: LINE, width: 0.75 }, rectRadius: 0.06 })
+      s.addShape(pptx.ShapeType.roundRect, { x, y, w, h: 0.85, fill: { color: 'E6F2FA' }, line: { color: 'BFDDEE', width: 0.75 }, rectRadius: 0.06 })
       s.addText(label.toUpperCase(), { x: x + 0.12, y: y + 0.06, w: w - 0.24, h: 0.25, fontSize: 8, bold: true, color: INK3, fontFace: FONT })
       s.addText(value, { x: x + 0.12, y: y + 0.32, w: w - 0.24, h: 0.45, fontSize: size, bold: true, color: INK, fontFace: FONT })
     })
@@ -114,7 +115,11 @@ export async function exportPpt() {
    * lines its longest cell wraps to, so a slide never runs into the footer; maxFirst / maxNext cap the rows per slide.
    */
   const table = (s: Slide, rows: Cell[][], y: number, colW?: number[], maxFirst?: number, maxNext?: number) => {
-    const [head, ...rest] = rows
+    const [head, ...body0] = rows
+    // A totals row sits straight under the headings, as on the pages
+    const last = body0[body0.length - 1]
+    const isTot = (last?.[0]?.options as { fill?: { color?: string } } | undefined)?.fill?.color === TOT_FILL
+    const rest = isTot ? [last, ...body0.slice(0, -1)] : body0
     const widths = colW ?? Array(head.length).fill(12.33 / head.length)
     const rowH = (row: Cell[]) => {
       let col = 0, lines = 1

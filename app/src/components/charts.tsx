@@ -88,10 +88,13 @@ interface BarProps {
   isSelected?: (row: Row) => boolean
   /** Tooltip hint shown under the values, e.g. "Click to filter" */
   hint?: string
+  /** Name that remembers whether this chart is hidden (defaults to the title) */
+  chartId?: string
 }
+const idOf = (title: ReactNode, series: Series[], chartId?: string) => chartId ?? (typeof title === 'string' ? title : series.map((s) => s.key).join(','))
 
 /** Bar chart card: grouped or stacked, with a Chart / Table switch. */
-export function BarCard({ title, subtitle, data, series, xKey, xLabel = 'Period', stacked, height = 260, fmt = (v) => compact(v), axisFmt = compact, right, className, onSelect, isSelected, hint = 'Click to filter' }: BarProps) {
+export function BarCard({ title, subtitle, data, series, xKey, xLabel = 'Period', stacked, height = 260, fmt = (v) => compact(v), axisFmt = compact, right, className, onSelect, isSelected, hint = 'Click to filter', chartId }: BarProps) {
   const [view, setView] = useState<'chart' | 'table'>('chart')
   // A bar click (with its series) also bubbles to the chart click; the ref stops the second call
   const barHit = useRef(false)
@@ -107,6 +110,7 @@ export function BarCard({ title, subtitle, data, series, xKey, xLabel = 'Period'
       className={className}
       title={title}
       subtitle={subtitle}
+      chart={idOf(title, series, chartId)}
       right={<>{right}<ViewSwitch view={view} onChange={setView} /></>}
     >
       {view === 'table' ? (
@@ -150,10 +154,10 @@ export function BarCard({ title, subtitle, data, series, xKey, xLabel = 'Period'
 }
 
 /** Line chart card (one axis only). */
-export function LineCard({ title, subtitle, data, series, xKey, xLabel = 'Period', height = 240, fmt = (v) => compact(v), axisFmt = compact, right, className }: BarProps) {
+export function LineCard({ title, subtitle, data, series, xKey, xLabel = 'Period', height = 240, fmt = (v) => compact(v), axisFmt = compact, right, className, chartId }: BarProps) {
   const [view, setView] = useState<'chart' | 'table'>('chart')
   return (
-    <Card className={className} title={title} subtitle={subtitle} right={<>{right}<ViewSwitch view={view} onChange={setView} /></>}>
+    <Card className={className} title={title} subtitle={subtitle} chart={idOf(title, series, chartId)} right={<>{right}<ViewSwitch view={view} onChange={setView} /></>}>
       {view === 'table' ? (
         <DataTable data={data} series={series} xKey={xKey} xLabel={xLabel} fmt={fmt} />
       ) : (
