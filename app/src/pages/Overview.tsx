@@ -4,14 +4,11 @@ import { OrderDetail } from '../components/OrderDetail'
 import { dashOrderVal } from '../lib/sortVals'
 import { BarCard, HBarList } from '../components/charts'
 import { Badge, Card, Empty, Field, ResetButton, GroupTag, Kpi, KpiGrid, Page, Select, TableWrap, CardLink, ExpandControls, SortTh, groupOptions, monthOptions, sortRows, toggleRow, useExpand, useSort, yearOptions } from '../components/ui'
-import { dashboard } from '../calc/misc'
 import { delayDays } from '../calc/orders'
 import { GROUPS, MONTHS, groupColor, hasText } from '../lib/constants'
 import { aed, date, pct, plural } from '../lib/format'
 import { useGo, useInvoiceYears } from '../lib/hooks'
-import { salesOverview } from '../calc/sales'
-import { orderStatus } from '../calc/orders'
-import { invoiceFlow, invoiceTracking, paymentFlow, paymentTracking } from '../calc/action'
+import { dashSections } from '../calc/dashboard'
 import { useSectionStore } from '../store/charts'
 import { ORDER_FLOW } from './Operations'
 import { useData } from '../store/data'
@@ -31,20 +28,9 @@ export function Dashboard() {
   const years = useInvoiceYears()
   // Cards open the matching page with the Dashboard's year / month / group carried over
   const go = useGo()
-  const track = { grp: f.group, year: f.year, month: f.month, till: false, range: 'all' as const, timing: 'all' as const, targeted: false, client: '' }
-  const d = useMemo(() => dashboard(invoices, orders, f), [invoices, orders, f])
+  const { d, track, sales, ops, inv, pay, topGroup, salesByGroup, pendingByGroup } = useMemo(() => dashSections(invoices, orders, f), [invoices, orders, f])
   const monthly = d.monthly.map((m) => ({ month: MONTHS[m.m - 1], ...m }))
-
-  // One summary per section, each from the same calculation as its own page
-  const sales = useMemo(() => salesOverview(orders, invoices, { year: f.year, month: f.month, till: false, group: f.group, charts: true }), [orders, invoices, f])
-  const ops = useMemo(() => orderStatus(orders, { group: f.group, year: f.year, status: 'all', sales: 'all', sort: 'value', challengesOnly: false, client: '' }), [orders, f])
-  const invRows = useMemo(() => invoiceTracking(invoices, { ...track, status: 'all' }), [invoices, f]) // eslint-disable-line react-hooks/exhaustive-deps
-  const inv = useMemo(() => invoiceFlow(invRows), [invRows])
-  const pay = useMemo(() => paymentFlow(paymentTracking(invoices, { ...track, status: 'all' })), [invoices, f]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  const topGroup = [...sales.table].sort((a, b) => b.orderVal - a.orderVal)[0]
   const momData = sales.momRows.map((r) => { const [y, m] = r.key.split('-'); return { ...r, label: `${MONTHS[+m - 1]} ${y.slice(2)}` } })
-  const pendingByGroup = GROUPS.map((g) => ({ group: g, amt: invRows.filter((r) => r.group === g).reduce((s, r) => s + Math.max(0, r.invPlan - r.invAmt), 0) })).filter((x) => x.amt > 0).sort((a, b) => b.amt - a.amt)
 
   // Orders by delay: sortable headings, rows open to show the order
   const sort = useSort('dashOrders')
@@ -70,18 +56,18 @@ export function Dashboard() {
 
       {/* ── Sales ── */}
       <DashSection id="sales" icon={BarChart3} title="Sales" open={!!opened.sales} onToggle={(o) => setOpen(['sales'], o)} onOpenPage={() => toSales()} page="Sales Overview"
-        summary={<>{plural(sales.total.received, 'order')} received worth <b>{aed(sales.total.orderVal)}</b>{topGroup?.orderVal ? <> · {topGroup.group} is {pct(topGroup.orderVal, sales.total.orderVal)} of the value</> : null}</>}
+        summary={<>{plural(sales.total.received, 'order')} received worth <b>{aed(sales.total.orderVal)}</b>{topGroup ? <> · {topGroup.group} is {pct(topGroup.orderVal, sales.total.orderVal)} of the value</> : null}</>}
         cards={<KpiGrid cols={4}>
           <Kpi label="Orders received" value={sales.total.received} icon={Hash} sub={f.year === 'all' ? 'All years' : `Sales year ${f.year}`} hint="Open Sales Overview" onClick={() => toSales()} />
           <Kpi label="Order value (incl. tax)" value={aed(sales.total.orderVal)} icon={ClipboardList} hint="Open Sales Overview" onClick={() => toSales()} />
           <Kpi label="Average order" value={sales.total.received ? aed(sales.total.orderVal / sales.total.received) : '–'} icon={Scale} sub="Value per order" hint="Open Sales Overview" onClick={() => toSales()} />
-          <Kpi label="Top group" value={topGroup?.orderVal ? topGroup.group : '–'} icon={Trophy} accent={topGroup ? groupColor(topGroup.group) : undefined} sub={topGroup?.orderVal ? `${aed(topGroup.orderVal)} · ${plural(topGroup.received, 'order')}` : 'No orders'} hint="Open Sales Overview for this group" onClick={() => topGroup && toSales({ group: topGroup.group })} />
+          <Kpi label="Top group" value={topGroup ? topGroup.group : '–'} icon={Trophy} accent={topGroup ? groupColor(topGroup.group) : undefined} sub={topGroup ? `${aed(topGroup.orderVal)} · ${plural(topGroup.received, 'order')}` : 'No orders'} hint="Open Sales Overview for this group" onClick={() => topGroup && toSales({ group: topGroup.group })} />
         </KpiGrid>}>
         <div className="grid gap-4 xl:grid-cols-5">
           <BarCard className="xl:col-span-3" title="Order value by month" subtitle="By order Start Date, stacked by group · click a segment to open that group" data={momData} xKey="label" xLabel="Month" series={GROUPS.map((g) => ({ key: g, label: g, color: groupColor(g) }))} stacked fmt={aed}
             hint="Click to open Sales Overview for this group" onSelect={(_, s) => toSales(s ? { group: s } : {})} chartId="Dashboard sales by month" />
           <Card className="xl:col-span-2" title="By group" subtitle="Order value · click a group to open it" chart="Sales by group">
-            <HBarList fmt={aed} empty="No orders" items={[...sales.table].filter((g) => g.orderVal > 0).sort((a, b) => b.orderVal - a.orderVal).map((g) => ({ key: g.group, label: <GroupTag group={g.group} />, value: g.orderVal, color: groupColor(g.group), sub: plural(g.received, 'order'), hint: `Open Sales Overview for ${g.group}`, onClick: () => toSales({ group: g.group }) }))} />
+            <HBarList fmt={aed} empty="No orders" items={salesByGroup.map((g) => ({ key: g.group, label: <GroupTag group={g.group} />, value: g.orderVal, color: groupColor(g.group), sub: plural(g.received, 'order'), hint: `Open Sales Overview for ${g.group}`, onClick: () => toSales({ group: g.group }) }))} />
           </Card>
         </div>
       </DashSection>

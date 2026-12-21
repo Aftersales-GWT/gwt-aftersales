@@ -1,7 +1,8 @@
 import type PptxGenJS from 'pptxgenjs'
 import { cashFocus, cashInflow, contractValue, groupTree, invTrackDate, invoiceFlow, invoiceTracking, paymentFlow, paymentTracking, renewals } from '../calc/action'
 import { arRecovery, invoicePlan, latePayers, paymentTarget, pvaByTag, rcOverview } from '../calc/finance'
-import { TRACKER_PERIODS, TRACKER_STAGES, dashboard, fieldTracker, siteReport } from '../calc/misc'
+import { dashSections } from '../calc/dashboard'
+import { TRACKER_PERIODS, TRACKER_STAGES, fieldTracker, siteReport } from '../calc/misc'
 import { delayDays, orderStatus } from '../calc/orders'
 import { PIPELINE_STAGES, normStage, orderPipeline, salesHistory, salesOverview } from '../calc/sales'
 import { GROUP_COLORS, MONTHS } from '../lib/constants'
@@ -14,6 +15,7 @@ import {
 import type { Invoice } from '../lib/types'
 import { LOCKED } from '../nav'
 import { GUIDELINES } from '../pages/Overview'
+import { ORDER_FLOW } from '../pages/Operations'
 import { useData } from '../store/data'
 import { useFilterStore, type TrackFilter } from '../store/filters'
 import { useSortStore, type SortState } from '../store/sorts'
@@ -190,26 +192,79 @@ export async function exportPpt() {
     /* ── Dashboard ───────────────────────────────────────────────────── */
     {
       const f = F.dashboard
-      const d = dashboard(data.invoices, data.orders, f)
-      const k = d.kpi
-      const s = body('Dashboard', join(yr(f.year), monthTxt(f.month, false), grp(f.group)))
-      kpis(s, [
-        ['Total invoiced', aed(k.totalInv)], ['Total collected', `${aed(k.totalColl)} · ${k.collRate}%`], ['Outstanding AR', aed(k.totalOut)],
-        ['Overdue > 30 days', aed(k.od30)], ['Open orders', `${k.openOrders} · ${k.delayed} late`], ['Invoice achievement', k.invAch === null ? '–' : `${k.invAch}%`],
-      ])
-      barChart(s, MONTHS, [{ name: 'Planned', values: d.monthly.map((m) => m.invPlan), color: PLAN }, { name: 'Invoiced', values: d.monthly.map((m) => m.invAct), color: ACTUAL }], { x: 0.5, y: 2.25, w: 6.05, h: 2.3, title: `Invoicing: plan vs actual · ${d.year}` })
-      barChart(s, MONTHS, [{ name: 'Target', values: d.monthly.map((m) => m.payTgt), color: PLAN }, { name: 'Collected', values: d.monthly.map((m) => m.payAct), color: ACTUAL }], { x: 6.78, y: 2.25, w: 6.05, h: 2.3, title: `Collections: target vs actual · ${d.year}` })
-      // AR aging and AR by group, side by side
-      s.addTable([[hdr('AR aging'), hdr('Amount', 'right'), hdr('%', 'right')], ...d.aging.map((a) => [c(a.label), r(money(a.amt)), r(`${a.pct}%`)])], { x: 0.5, y: 4.75, w: 6.05, colW: [3, 2.2, 0.85], fontFace: FONT, border: { type: 'solid', color: LINE, pt: 0.5 }, rowH: 0.26, margin: 0.04 })
-      s.addTable([[hdr('AR by group'), hdr('Open receivables', 'right')], ...(d.arByGroup.length ? d.arByGroup.map((g) => [c(g.group), r(money(g.amt))]) : [empty(2, 'No open receivables')])], { x: 6.78, y: 4.75, w: 6.05, colW: [3, 3.05], fontFace: FONT, border: { type: 'solid', color: LINE, pt: 0.5 }, rowH: 0.26, margin: 0.04 })
+      const { d, sales, ops, inv, pay, topGroup, salesByGroup, pendingByGroup } = dashSections(data.invoices, data.orders, f)
+      const filt = join(yr(f.year), monthTxt(f.month, false), grp(f.group))
+      const n = (x: number, w: string) => `${x} ${w}${x === 1 ? '' : 's'}`
 
+      // Summary slide: one band per section — title, summary line, its cards
+      const s = body('Dashboard', join('Summary by area', filt))
+      const band = (y: number, title: string, summary: string, items: [string, string][]) => {
+        s.addShape(pptx.ShapeType.roundRect, { x: 0.5, y, w: 12.33, h: 1.32, fill: { color: 'F4F7FB' }, line: { color: 'D6E1EE', width: 0.75 }, rectRadius: 0.08 })
+        s.addShape(pptx.ShapeType.roundRect, { x: 0.62, y: y + 0.08, w: 1.35, h: 0.3, fill: { color: NAVY }, rectRadius: 0.05 })
+        s.addText(title.toUpperCase(), { x: 0.62, y: y + 0.08, w: 1.35, h: 0.3, fontSize: 9, bold: true, color: 'FFFFFF', align: 'center', fontFace: FONT, charSpacing: 1 })
+        s.addText(summary, { x: 2.1, y: y + 0.08, w: 10.6, h: 0.3, fontSize: 10.5, color: INK, fontFace: FONT })
+        const w = (12.09 - (items.length - 1) * 0.12) / items.length
+        items.forEach(([label, value], i) => {
+          const x = 0.62 + i * (w + 0.12)
+          const size = Math.max(10, Math.min(16, Math.floor(((w - 0.24) * 72) / (value.length * 0.56))))
+          s.addShape(pptx.ShapeType.roundRect, { x, y: y + 0.46, w, h: 0.76, fill: { color: 'E6F2FA' }, line: { color: 'BFDDEE', width: 0.75 }, rectRadius: 0.06 })
+          s.addText(label.toUpperCase(), { x: x + 0.1, y: y + 0.5, w: w - 0.2, h: 0.24, fontSize: 7.5, bold: true, color: INK3, fontFace: FONT })
+          s.addText(value, { x: x + 0.1, y: y + 0.74, w: w - 0.2, h: 0.4, fontSize: size, bold: true, color: INK, fontFace: FONT })
+        })
+      }
+      band(1.15, 'Sales', `${n(sales.total.received, 'order')} received worth ${aed(sales.total.orderVal)}${topGroup ? ` · ${topGroup.group} is ${pct(topGroup.orderVal, sales.total.orderVal)} of the value` : ''}`, [
+        ['Orders received', String(sales.total.received)], ['Order value (incl. tax)', aed(sales.total.orderVal)],
+        ['Average order', sales.total.received ? aed(sales.total.orderVal / sales.total.received) : '–'], ['Top group', topGroup ? `${topGroup.group} · ${aed(topGroup.orderVal)}` : '–'],
+      ])
+      band(2.57, 'Operations', `${ops.stages.active.count} active orders worth ${aed(ops.stages.active.value)} · ${ops.kpi.avgPct}% average completion${d.kpi.delayed ? ` · ${d.kpi.delayed} delayed` : ''}`, [
+        ['Orders booked', `${ops.stages.all.count} · ${aed(ops.stages.all.value)}`],
+        ...ORDER_FLOW.map((x) => [x.label, `${ops.stages[x.key].count} · ${aed(ops.stages[x.key].value)}`] as [string, string]),
+      ])
+      band(3.99, 'Invoices', `${aed(inv.invoiced.value)} invoiced of ${aed(inv.planned.value)} planned (${pct(inv.invoiced.value, inv.planned.value)})${inv.pendingLate ? ` · ${n(inv.pendingLate, 'item')} past plan date` : ''}`, [
+        ['Planned', aed(inv.planned.value)], ['Invoiced', `${aed(inv.invoiced.value)} · ${pct(inv.invoiced.value, inv.planned.value)}`],
+        ['Pending', aed(inv.pending.value)], ['Invoiced on time', inv.onTimePct === null ? '–' : `${inv.onTimePct}%`],
+        ['Invoice achievement', d.kpi.invAch === null ? '–' : `${d.kpi.invAch}%`],
+      ])
+      band(5.41, 'Payments', `${aed(pay.collected.value)} collected (${pct(pay.collected.value, pay.invoiced.value)} of invoiced) · ${aed(pay.balance.value)} to collect${pay.overdue.value ? ` · ${aed(pay.overdue.value)} overdue` : ''}`, [
+        ['Invoiced', aed(pay.invoiced.value)], ['Collected', `${aed(pay.collected.value)} · ${pct(pay.collected.value, pay.invoiced.value)}`],
+        ['Balance to collect', aed(pay.balance.value)], ['Overdue', aed(pay.overdue.value)], ['Paid on time', pay.onTimePct === null ? '–' : `${pay.onTimePct}%`],
+      ])
+
+      // One slide per section with what the section shows when opened
+      function tblOpt(left: number, width: number, colW: number[]): PptxGenJS.TableProps {
+        return { x: left, y: 4.75, w: width, colW, fontFace: FONT, border: { type: 'solid', color: LINE, pt: 0.5 }, rowH: 0.26, margin: 0.04 }
+      }
+      {
+        const x = body('Dashboard — Sales', filt)
+        const keys = sales.momRows.map((r) => r.key)
+        const labels = keys.map((k) => `${MONTHS[+k.slice(5, 7) - 1]} ${k.slice(2, 4)}`)
+        if (keys.length) barChart(x, labels, sales.groups.map((g) => ({ name: g, values: sales.momRows.map((r) => Number((r as Record<string, unknown>)[g] ?? 0)), color: GROUP_COLORS[g].slice(1) })), { x: 0.5, y: 1.15, w: 12.33, h: 3.4, stacked: true, title: 'Order value by month (by order Start Date)' })
+        x.addTable([[hdr('Group'), hdr('Orders', 'right'), hdr('Order value', 'right'), hdr('Share', 'right')],
+          ...(salesByGroup.length ? salesByGroup.map((g) => [c(g.group, { bold: true }), r(g.received), r(money(g.orderVal)), r(pct(g.orderVal, sales.total.orderVal))]) : [empty(4, 'No orders')])], tblOpt(0.5, 8, [3, 1.4, 2.4, 1.2]))
+      }
+      {
       const so = sortOf('dashOrders')
       const rows = sortRows(d.orderRows, so, dashOrderVal).slice(0, 25)
-      const o = body('Dashboard — Orders by delay', join(so ? sortTxt(so, { client: 'client', proj: 'project', group: 'group', status: 'status', end: 'end date', delay: 'delay', value: 'value' }) : 'Most delayed first', d.orderRows.length > 25 && `top 25 of ${d.orderRows.length}`))
+      const o = body('Dashboard — Operations: orders by delay', join(so ? sortTxt(so, { client: 'client', proj: 'project', group: 'group', status: 'status', end: 'end date', delay: 'delay', value: 'value' }) : 'Most delayed first', d.orderRows.length > 25 && `top 25 of ${d.orderRows.length}`))
       table(o, [
         [hdr('Client'), hdr('Project'), hdr('Group'), hdr('Status'), hdr('End date'), hdr('Delay', 'right'), hdr('Value', 'right')],
         ...(rows.length ? rows.map((x) => { const dd = delayDays(x); return [c(x.client || '—'), c(x.proj || '—'), c(x.group), c(x.status || '—'), c(d8(x.endDate)), r(dd && dd > 0 ? `${dd}d late` : '–'), r(money(x.orderValTax))] }) : [empty(7, 'No orders for this selection')]),
       ], 1.2, [3.6, 2, 1.2, 1.4, 1.4, 1.1, 1.63])
+      }
+      {
+        const x = body('Dashboard — Invoices', filt)
+        barChart(x, MONTHS, [{ name: 'Planned', values: d.monthly.map((m) => m.invPlan), color: PLAN }, { name: 'Invoiced', values: d.monthly.map((m) => m.invAct), color: ACTUAL }], { x: 0.5, y: 1.15, w: 12.33, h: 3.4, title: `Invoicing: plan vs actual · ${d.year}` })
+        x.addTable([[hdr('Still to invoice by group'), hdr('Plan not yet invoiced', 'right')],
+          ...(pendingByGroup.length ? pendingByGroup.map((g) => [c(g.group), r(money(g.amt))]) : [empty(2, 'Nothing left to invoice')])], tblOpt(0.5, 6.05, [3, 3.05]))
+      }
+      {
+        const x = body('Dashboard — Payments', filt)
+        barChart(x, MONTHS, [{ name: 'Target', values: d.monthly.map((m) => m.payTgt), color: PLAN }, { name: 'Collected', values: d.monthly.map((m) => m.payAct), color: ACTUAL }], { x: 0.5, y: 1.15, w: 12.33, h: 3.4, title: `Collections: target vs actual · ${d.year}` })
+        x.addTable([[hdr('AR aging'), hdr('Amount', 'right'), hdr('%', 'right')], ...d.aging.map((a) => [c(a.label), r(money(a.amt)), r(`${a.pct}%`)])], tblOpt(0.5, 4, [1.9, 1.5, 0.6]))
+        x.addTable([[hdr('Top late payers'), hdr('Overdue', 'right'), hdr('Worst', 'right')], ...(d.topLate.length ? d.topLate.slice(0, 5).map((t) => [c(t.name), r(money(t.amt)), r(`${t.maxDays}d`)]) : [empty(3, 'No overdue invoices')])], tblOpt(4.67, 4.3, [2.4, 1.3, 0.6]))
+        x.addTable([[hdr('AR by group'), hdr('Open', 'right')], ...(d.arByGroup.length ? d.arByGroup.map((g) => [c(g.group), r(money(g.amt))]) : [empty(2, 'No open receivables')])], tblOpt(9.1, 3.73, [1.9, 1.83]))
+      }
+
     }
 
     /* ── Field Tracker ───────────────────────────────────────────────── */
