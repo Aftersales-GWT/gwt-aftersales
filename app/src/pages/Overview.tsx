@@ -1,10 +1,11 @@
-import { AlertTriangle, BarChart3, Ban, Banknote, CheckCheck, ClipboardList, Globe, HandCoins, Lightbulb, ListChecks, Mic, PhoneOff, Search, Target, Timer, Wallet } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { AlertTriangle, ArrowRight, BarChart3, Ban, Banknote, CheckCheck, ChevronDown, ChevronRight, ClipboardList, Globe, HandCoins, Lightbulb, ListChecks, Mic, PhoneOff, Search, Target, Timer, Wallet } from 'lucide-react'
+import { Fragment, useMemo, useState } from 'react'
+import { OrderDetail } from '../components/OrderDetail'
 import { BarCard, HBarList } from '../components/charts'
-import { Badge, Card, Empty, Field, FilterBar, GroupTag, Kpi, KpiGrid, Page, Select, TableWrap, groupOptions, linkRow, monthOptions, yearOptions } from '../components/ui'
+import { Badge, Card, Empty, Field, FilterBar, GroupTag, Kpi, KpiGrid, Page, Select, TableWrap, CardLink, ExpandControls, SortTh, groupOptions, monthOptions, sortRows, toggleRow, useExpand, useSort, yearOptions } from '../components/ui'
 import { dashboard } from '../calc/misc'
 import { delayDays } from '../calc/orders'
-import { MONTHS, groupColor } from '../lib/constants'
+import { MONTHS, groupColor, hasText } from '../lib/constants'
 import { aed, date, plural } from '../lib/format'
 import { useInvoiceYears } from '../lib/hooks'
 import { useData } from '../store/data'
@@ -32,6 +33,12 @@ export function Dashboard() {
   const d = useMemo(() => dashboard(invoices, orders, f), [invoices, orders, f])
   const k = d.kpi
   const monthly = d.monthly.map((m) => ({ month: MONTHS[m.m - 1], ...m }))
+  // Orders by delay: sortable headings, rows open to show the order
+  const sort = useSort()
+  const det = useExpand()
+  const shown = useMemo(() => sortRows(d.orderRows, sort.s, (r, k) => ({
+    client: r.client, proj: r.proj, group: r.group, status: r.status, end: r.endDate, delay: delayDays(r), value: r.orderValTax,
+  } as Record<string, string | number | null>)[k]).slice(0, 25), [d.orderRows, sort.s])
 
   return (
     <Page title="Dashboard" subtitle={`Click a card to open its details · Invoicing, collections and orders${f.year !== 'all' ? ` · ${f.year}` : ''}${f.group !== 'all' ? ` · ${f.group}` : ''}`}>
@@ -76,31 +83,38 @@ export function Dashboard() {
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-4">
-        <Card title="AR aging" subtitle={`Open receivables · ${aed(d.totalOpen)}`}>
+        <Card title={<CardLink onClick={() => go('ar', { group: f.group, status: 'all', aging: 'all', client: '' }, '/finance/ar')}>AR aging</CardLink>} subtitle={`Open receivables · ${aed(d.totalOpen)}`}>
           <HBarList fmt={aed} items={d.aging.map((a, i) => ({ key: a.label, label: a.label, value: a.amt, color: AGING_RAMP[i], sub: `${a.pct}%`, hint: `Open AR & Recovery: ${a.label}`, onClick: () => go('ar', { group: f.group, status: 'all', aging: DASH_AGING_KEYS[i], client: '' }, '/finance/ar') }))} />
         </Card>
-        <Card title="Order pipeline" subtitle={plural(d.orderCount, 'order')}>
+        <Card title={<CardLink onClick={() => go('orders', { group: f.group, year: f.year, status: 'all', client: '' }, '/ops/orders')}>Order pipeline</CardLink>} subtitle={plural(d.orderCount, 'order')}>
           <HBarList fmt={(v) => String(v)} items={d.pipeline.map((p, i) => ({ key: p.label, label: p.label, value: p.value, hint: `Open Order Status: ${p.label.toLowerCase()}`, onClick: () => go('orders', { group: f.group, year: f.year, status: PIPE_STATUS[i], client: '' }, '/ops/orders') }))} />
         </Card>
-        <Card title="Top late payers" subtitle="Overdue amount by client">
+        <Card title={<CardLink onClick={() => go('ar', { group: f.group, status: 'Overdue', aging: 'all', client: '' }, '/finance/ar')}>Top late payers</CardLink>} subtitle="Overdue amount by client">
           <HBarList fmt={aed} empty="No overdue invoices" items={d.topLate.map((c) => ({ key: c.name, label: <span title={c.name}>{c.name}</span>, value: c.amt, sub: `${c.maxDays}d`, hint: `Open AR & Recovery for ${c.name}`, onClick: () => go('ar', { group: f.group, status: 'Overdue', aging: 'all', grade: 'all', notesOnly: false, client: c.name }, '/finance/ar') }))} />
         </Card>
-        <Card title="AR by group" subtitle="Open receivables">
+        <Card title={<CardLink onClick={() => go('ar', { group: 'all', status: 'all', aging: 'all', client: '' }, '/finance/ar')}>AR by group</CardLink>} subtitle="Open receivables">
           <HBarList fmt={aed} empty="No open receivables" items={d.arByGroup.map((g) => ({ key: g.group, label: <GroupTag group={g.group} />, value: g.amt, color: groupColor(g.group), hint: `Open AR & Recovery for ${g.group}`, onClick: () => go('ar', { group: g.group, status: 'all', aging: 'all', client: '' }, '/finance/ar') }))} />
         </Card>
       </div>
 
-      <Card title="Orders by delay" subtitle="Most delayed first" pad={false}>
+      <Card title={<CardLink onClick={() => go('orders', { group: f.group, year: f.year, status: 'all', client: '' }, '/ops/orders')}>Orders by delay</CardLink>}
+        subtitle={`Most delayed first${d.orderRows.length > 25 ? ` · top 25 of ${d.orderRows.length}` : ''} · click an order for its details`} pad={false}
+        right={<ExpandControls onExpand={() => det.setAll(shown.map((_, i) => String(i)))} onCollapse={det.clear} />}>
         {d.orderRows.length ? (
-          <TableWrap max={420}>
+          <TableWrap max={520}>
             <table className="tbl">
-              <thead><tr><th>Client</th><th>Project</th><th>Group</th><th>Status</th><th>End date</th><th className="r">Delay</th><th className="r">Value</th></tr></thead>
+              <thead><tr>
+                <SortTh k="client" sort={sort} text>Client</SortTh><SortTh k="proj" sort={sort} text>Project</SortTh><SortTh k="group" sort={sort} text>Group</SortTh>
+                <SortTh k="status" sort={sort} text>Status</SortTh><SortTh k="end" sort={sort}>End date</SortTh><SortTh k="delay" sort={sort} className="r">Delay</SortTh><SortTh k="value" sort={sort} className="r">Value</SortTh>
+              </tr></thead>
               <tbody>
-                {d.orderRows.slice(0, 25).map((r, i) => {
+                {shown.map((r, i) => {
                   const dd = delayDays(r)
+                  const o = det.has(String(i))
                   return (
-                    <tr key={i} {...(r.client ? linkRow(() => go('orders', { client: r.client, group: 'all', year: f.year, status: 'all', sales: 'all', challengesOnly: false }, '/ops/orders'), `Open Order Status for ${r.client}`) : {})}>
-                      <td className="max-w-56 truncate font-medium" title={r.client}>{r.client || '—'}</td>
+                    <Fragment key={i}>
+                    <tr {...toggleRow(det, String(i), o ? 'bg-brand-50/40' : undefined)} title={o ? 'Hide details' : 'Show details'}>
+                      <td className="max-w-56 truncate font-medium" title={r.client}><span className="inline-flex max-w-full items-center gap-1">{o ? <ChevronDown className="size-3.5 shrink-0 text-ink-4" /> : <ChevronRight className="size-3.5 shrink-0 text-ink-4" />}<span className="truncate">{r.client || '—'}</span></span></td>
                       <td className="text-ink-3">{r.proj || '—'}</td>
                       <td><GroupTag group={r.group} /></td>
                       <td className="text-ink-2">{r.status || '—'}</td>
@@ -108,6 +122,20 @@ export function Dashboard() {
                       <td className="r">{dd !== null && dd > 0 ? <Badge tone={dd > 60 ? 'critical' : dd > 14 ? 'serious' : 'warning'}>{dd}d late</Badge> : <span className="text-ink-4">—</span>}</td>
                       <td className="r">{aed(r.orderValTax)}</td>
                     </tr>
+                    {o && (
+                      <tr className="bg-brand-50/40"><td colSpan={7} className="pl-8">
+                        {r.desc && <div className="mb-1 text-xs text-ink-2">{r.desc}</div>}
+                        <OrderDetail r={r} delay={dd} />
+                        {hasText(r.challenges) && <div className="mt-1 rounded-md bg-orange-50 px-3 py-1.5 text-xs text-orange-900"><span className="font-semibold">Challenge: </span>{r.challenges}</div>}
+                        {r.client && (
+                          <button onClick={(e) => { e.stopPropagation(); go('orders', { client: r.client, group: 'all', year: 'all', status: 'all', sales: 'all', challengesOnly: false }, '/ops/orders') }}
+                            className="mt-2 mb-1 inline-flex items-center gap-1 rounded-md bg-white px-2.5 py-1 text-xs font-medium text-brand-600 ring-1 ring-brand-600/30 hover:bg-brand-50">
+                            Open in Order Status <ArrowRight className="size-3.5" />
+                          </button>
+                        )}
+                      </td></tr>
+                    )}
+                    </Fragment>
                   )
                 })}
               </tbody>

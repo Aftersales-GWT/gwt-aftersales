@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { AlertOctagon, AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, Clock, Inbox, RotateCcw, type LucideIcon } from 'lucide-react'
+import { AlertOctagon, AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, CheckCircle2, ChevronDown, ChevronRight, Clock, Inbox, RotateCcw, type LucideIcon } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { GROUPS, MONTHS, groupColor } from '../lib/constants'
 
@@ -275,6 +275,57 @@ export function PickChip({ label, value, onClear }: { label: string; value: stri
     <Field label={label}>
       <button onClick={onClear} title={`Show all (clear ${label.toLowerCase()})`} className="inline-flex h-9 max-w-64 items-center gap-1.5 rounded-md bg-brand-50 px-3 text-sm font-medium text-brand-600 hover:bg-brand-50/70"><span className="truncate">{value}</span><span aria-hidden>✕</span></button>
     </Field>
+  )
+}
+
+/** A card title that opens the page behind it. */
+export function CardLink({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+  return (
+    <button type="button" onClick={onClick} title="Open the full page" className="group/l inline-flex items-center gap-1 text-left hover:text-brand-600">
+      {children}<ChevronRight className="size-4 text-ink-4 transition-transform group-hover/l:translate-x-0.5 group-hover/l:text-brand-600" />
+    </button>
+  )
+}
+
+/* ── Sortable column headers ─────────────────────────────────────────
+   Click a heading: sort by it; click again: reverse; a third time: back to the table's own order. */
+export type SortState = { key: string; dir: 'asc' | 'desc' } | null
+export type Sorter = { s: SortState; toggle: (key: string, first?: 'asc' | 'desc') => void; clear: () => void }
+type SortVal = string | number | null | undefined
+
+export function useSort(): Sorter {
+  const [s, setS] = useState<SortState>(null)
+  return {
+    s,
+    toggle: (key, first = 'desc') => setS((p) => (!p || p.key !== key ? { key, dir: first } : p.dir === first ? { key, dir: first === 'asc' ? 'desc' : 'asc' } : null)),
+    clear: () => setS(null),
+  }
+}
+
+/** Sort a copy of `rows` by the active column; blanks always go last. */
+export function sortRows<T>(rows: T[], s: SortState, get: (r: T, key: string) => SortVal): T[] {
+  if (!s) return rows
+  const m = s.dir === 'asc' ? 1 : -1
+  return [...rows].sort((a, b) => {
+    const x = get(a, s.key), y = get(b, s.key)
+    const ex = x === null || x === undefined || x === '', ey = y === null || y === undefined || y === ''
+    if (ex || ey) return ex === ey ? 0 : ex ? 1 : -1
+    return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true })) * m
+  })
+}
+
+/** A table heading you click to sort. Text columns start A→Z, number and date columns start highest / latest first. */
+export function SortTh({ k, sort, children, className, text, colSpan, rowSpan }: { k: string; sort: Sorter; children: ReactNode; className?: string; text?: boolean; colSpan?: number; rowSpan?: number }) {
+  const on = sort.s?.key === k ? sort.s.dir : null
+  const Icon = on === 'asc' ? ArrowUp : on === 'desc' ? ArrowDown : ArrowUpDown
+  return (
+    <th className={className} colSpan={colSpan} rowSpan={rowSpan} aria-sort={on === 'asc' ? 'ascending' : on === 'desc' ? 'descending' : undefined}>
+      <button type="button" onClick={() => sort.toggle(k, text ? 'asc' : 'desc')} title="Sort by this column"
+        className={clsx('group/s inline-flex items-center gap-1 uppercase hover:text-ink', on && 'text-ink')}>
+        {children}
+        <Icon className={clsx('size-3 shrink-0', on ? 'opacity-100' : 'opacity-0 group-hover/s:opacity-60')} />
+      </button>
+    </th>
   )
 }
 

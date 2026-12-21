@@ -2,7 +2,7 @@ import clsx from 'clsx'
 import { AlarmClock, ArrowDownRight, ArrowRight, ArrowUpRight, CalendarCheck2, CalendarClock, CalendarX2, ChevronDown, ChevronRight, FastForward, FileCheck2, FileWarning, HandCoins, Hourglass, Landmark, StickyNote, Timer, TrendingDown, TrendingUp, Users, Wallet } from 'lucide-react'
 import { Fragment, useMemo } from 'react'
 import { BarCard, HBarList, Sparkline } from '../components/charts'
-import { Badge, Card, Empty, ExpandControls, Expander, Field, FilterBar, GroupChips, GroupTag, Kpi, KpiGrid, Page, Segmented, Select, TableWrap, Toggle, groupOptions, linkRow, monthOptions, toggleRow, useExpand, yearOptions, type Tone } from '../components/ui'
+import { Badge, Card, Empty, ExpandControls, Expander, Field, FilterBar, GroupChips, GroupTag, Kpi, KpiGrid, Page, Segmented, Select, TableWrap, Toggle, SortTh, groupOptions, linkRow, monthOptions, sortRows, toggleRow, useExpand, useSort, yearOptions, type Tone } from '../components/ui'
 import { AGING_BUCKETS, arRecovery, invoicePlan, latePayers, paymentTarget, rcOverview, type PvaResult, type Trend } from '../calc/finance'
 import { MONTHS, groupColor, hasText } from '../lib/constants'
 import { aed, date, money, pct, plural } from '../lib/format'
@@ -22,6 +22,10 @@ export function RcOverview() {
   const yr = f.year
   const ex = useExpand()
   const t = d.total
+  const sort = useSort()
+  type RcLine = { name: string; invRaised: number; payColl: number; balance: number; payDue: number; notDue: number; maxDaysOD: number }
+  const rcVal = (x: RcLine, k: string) => (k === 'name' ? x.name : x[k as Exclude<keyof RcLine, 'name'>])
+  const groups = sortRows(d.groups, sort.s, rcVal).map((g) => ({ ...g, clients: sortRows(g.clients, sort.s, rcVal) }))
 
   return (
     <Page title="R&C Overview" subtitle="Invoice Raised by Invoice Date and Payment Collected by Payment Date in the period. Balance and Overdue are all-time snapshots.">
@@ -45,9 +49,9 @@ export function RcOverview() {
       <Card title="By group and client" subtitle="Click a client to see their receivables" pad={false} right={<ExpandControls onExpand={() => ex.setAll(d.groups.map((g) => g.name))} onCollapse={ex.clear} />}>
         <TableWrap max={640}>
           <table className="tbl">
-            <thead><tr><th>Group / client</th><th className="r">Invoice raised</th><th className="r">Payment collected</th><th className="r">Balance</th><th className="r">Overdue</th><th className="r">Not due</th><th className="r">Max days overdue</th></tr></thead>
+            <thead><tr><SortTh k="name" sort={sort} text>Group / client</SortTh><SortTh k="invRaised" sort={sort} className="r">Invoice raised</SortTh><SortTh k="payColl" sort={sort} className="r">Payment collected</SortTh><SortTh k="balance" sort={sort} className="r">Balance</SortTh><SortTh k="payDue" sort={sort} className="r">Overdue</SortTh><SortTh k="notDue" sort={sort} className="r">Not due</SortTh><SortTh k="maxDaysOD" sort={sort} className="r">Max days overdue</SortTh></tr></thead>
             <tbody>
-              {d.groups.map((g) => (
+              {groups.map((g) => (
                 <Fragment key={g.name}>
                   <tr {...toggleRow(ex, g.name, 'bg-slate-50/80')}>
                     <td><Expander open={ex.has(g.name)} onClick={() => ex.toggle(g.name)}><GroupTag group={g.name} /><span className="text-xs text-ink-3">({g.clients.length})</span></Expander></td>
@@ -84,6 +88,12 @@ export function ArRecovery() {
   const unfiltered = f.status === 'all' && f.aging === 'all' && f.grade === 'all' && !f.notesOnly && !f.client
   const ex = useExpand()
   const det = useExpand()
+  const sort = useSort()
+  const arClients = sortRows(d.clients, sort.s, (c, k) => ({
+    client: c.client, grade: c.grade === '–' ? null : c.grade, invoiced: c.rows.reduce((a, r) => a + r.invAmt, 0), total: c.total, days: c.maxDays,
+  } as Record<string, string | number | null>)[k]).map((c) => ({ ...c, sorted: sortRows(c.rows, sort.s, (r, k) => ({
+    client: r.inv, invDate: r.invDate, dueDate: r.payDueDate, invoiced: r.invAmt, total: r.payDue, days: r.daysOD,
+  } as Record<string, string | number | null>)[k]) }))
   const k = d.kpi
 
   return (
@@ -93,7 +103,7 @@ export function ArRecovery() {
         <Field label="Status"><Segmented value={f.status} onChange={(v) => set({ status: v })} options={[{ value: 'all', label: 'All' }, { value: 'Overdue', label: 'Overdue' }, { value: 'Not Due', label: 'Not due' }]} /></Field>
         <Field label="Aging"><Select value={f.aging} onChange={(v) => set({ aging: v })} options={[{ value: 'all', label: 'Any age' }, { value: 'cur', label: '0–30 days (incl. not due)' }, { value: 'lt30', label: '< 30 days' }, { value: 'b30', label: '31–60 days' }, { value: 'b60', label: '61–90 days' }, { value: 'b90', label: '91–120 days' }, { value: 'gt30', label: '> 30 days' }, { value: 'gt60', label: '> 60 days' }, { value: 'gt90', label: '> 90 days' }, { value: 'gt120', label: '> 120 days' }]} /></Field>
         <Field label="Client grade"><Select value={f.grade} onChange={(v) => set({ grade: v })} options={[{ value: 'all', label: 'All grades' }, ...['A', 'B', 'C', 'D'].map((g) => ({ value: g, label: `Grade ${g}` }))]} /></Field>
-        <Field label="Sort"><Select value={f.sort} onChange={(v) => set({ sort: v })} options={[{ value: 'outstanding', label: 'Outstanding' }, { value: 'days', label: 'Days overdue' }, { value: 'client', label: 'Client name' }]} /></Field>
+        <Field label="Sort"><Select value={f.sort} onChange={(v) => { sort.clear(); set({ sort: v }) }} options={[{ value: 'outstanding', label: 'Outstanding' }, { value: 'days', label: 'Days overdue' }, { value: 'client', label: 'Client name' }]} /></Field>
         <Field label=" "><Toggle checked={f.notesOnly} onChange={(v) => set({ notesOnly: v })} label="With notes only" /></Field>
         {f.client && <Field label="Client"><button onClick={() => set({ client: '' })} title="Show all clients" className="inline-flex h-9 max-w-64 items-center gap-1.5 rounded-md bg-brand-50 px-3 text-sm font-medium text-brand-600 hover:bg-brand-50/70"><span className="truncate">{f.client}</span><span aria-hidden>✕</span></button></Field>}
       </FilterBar>
@@ -123,9 +133,9 @@ export function ArRecovery() {
         {d.clients.length ? (
           <TableWrap max={720}>
             <table className="tbl">
-              <thead><tr><th>Client / invoice</th><th>Grade</th><th>Invoice date</th><th>Due date</th><th className="r">Invoiced</th><th className="r">Outstanding</th><th>Days overdue</th><th>Notes</th></tr></thead>
+              <thead><tr><SortTh k="client" sort={sort} text>Client / invoice</SortTh><SortTh k="grade" sort={sort} text>Grade</SortTh><SortTh k="invDate" sort={sort}>Invoice date</SortTh><SortTh k="dueDate" sort={sort}>Due date</SortTh><SortTh k="invoiced" sort={sort} className="r">Invoiced</SortTh><SortTh k="total" sort={sort} className="r">Outstanding</SortTh><SortTh k="days" sort={sort}>Days overdue</SortTh><th>Notes</th></tr></thead>
               <tbody>
-                {d.clients.map((c) => (
+                {arClients.map((c) => (
                   <Fragment key={c.client}>
                     <tr {...toggleRow(ex, c.client, 'bg-slate-50/80')}>
                       <td><Expander open={ex.has(c.client)} onClick={() => ex.toggle(c.client)}><span className="font-medium">{c.client}</span><span className="text-xs text-ink-3">({c.rows.length})</span></Expander></td>
@@ -136,7 +146,7 @@ export function ArRecovery() {
                       <td>{c.maxDays > 0 ? <Badge tone={healthTone(c.maxDays)}>max {c.maxDays}d</Badge> : <Badge tone="good">Current</Badge>}</td>
                       <td>{c.rows.some((r) => hasText(r.notes)) && <StickyNote className="size-4 text-ink-4" />}</td>
                     </tr>
-                    {ex.has(c.client) && c.rows.map((r, i) => { const k = `${c.client}|${i}`, o = det.has(k); return (
+                    {ex.has(c.client) && c.sorted.map((r) => { const i = c.rows.indexOf(r); const k = `${c.client}|${i}`, o = det.has(k); return (
                       <Fragment key={i}>
                       <tr {...toggleRow(det, k, o ? 'bg-brand-50/40' : undefined)} title={o ? 'Hide details' : 'Show details'}>
                         <td className="pl-12 text-ink-2"><div className="flex items-center gap-1">{o ? <ChevronDown className="size-3.5 text-ink-4" /> : <ChevronRight className="size-3.5 text-ink-4" />}{r.inv || '—'}</div><div className="text-xs text-ink-3"><GroupTag group={r.group} /> {r.project && `· ${r.project}`}</div></td>
@@ -176,13 +186,17 @@ export function LatePayers() {
   const [f, set, reset] = usePageFilters('late')
   const d = useMemo(() => latePayers(late, f), [late, f])
   const go = useGo()
+  const sort = useSort()
+  const lateClients = sortRows(d.clients, sort.s, (c, k) => ({
+    name: c.name, group: c.group, count: c.count, avg: c.avg, max: c.max, risk: c.avg, trend: c.trend, total: c.total,
+  } as Record<string, string | number>)[k])
   return (
     <Page title="Late Payers" subtitle="Derived live from invoices paid after their Payment Due Date">
       <FilterBar onReset={reset}>
         <Field label="Group"><GroupChips value={f.group} onChange={(g) => set({ group: g })} /></Field>
         <Field label="Minimum late payments"><Segmented value={f.min} onChange={(v) => set({ min: v })} options={['1', '2', '3', '5'].map((n) => ({ value: n, label: `${n}+` }))} /></Field>
         <Field label="Trend"><Segmented value={f.trend} onChange={(v) => set({ trend: v })} options={[{ value: 'all', label: 'All' }, { value: 'worse', label: 'Worsening' }, { value: 'better', label: 'Improving' }, { value: 'stable', label: 'Stable' }]} /></Field>
-        <Field label="Sort"><Select value={f.sort} onChange={(v) => set({ sort: v })} options={[{ value: 'avgDays', label: 'Average days late' }, { value: 'maxDays', label: 'Worst delay' }, { value: 'count', label: 'Number of late payments' }]} /></Field>
+        <Field label="Sort"><Select value={f.sort} onChange={(v) => { sort.clear(); set({ sort: v }) }} options={[{ value: 'avgDays', label: 'Average days late' }, { value: 'maxDays', label: 'Worst delay' }, { value: 'count', label: 'Number of late payments' }]} /></Field>
       </FilterBar>
       <KpiGrid cols={4}>
         <Kpi label="Late-paying clients" value={d.all} icon={Users} selected={f.trend === 'all'} onClick={() => set({ trend: 'all' })} />
@@ -195,9 +209,9 @@ export function LatePayers() {
           {d.clients.length ? (
             <TableWrap max={640}>
               <table className="tbl">
-                <thead><tr><th>Client</th><th>Group</th><th className="r">Late payments</th><th className="r">Avg late</th><th className="r">Worst</th><th>Risk</th><th>Trend</th><th>Last 8 (days late)</th><th className="r">Amount paid late</th></tr></thead>
+                <thead><tr><SortTh k="name" sort={sort} text>Client</SortTh><SortTh k="group" sort={sort} text>Group</SortTh><SortTh k="count" sort={sort} className="r">Late payments</SortTh><SortTh k="avg" sort={sort} className="r">Avg late</SortTh><SortTh k="max" sort={sort} className="r">Worst</SortTh><SortTh k="risk" sort={sort}>Risk</SortTh><SortTh k="trend" sort={sort} text>Trend</SortTh><th>Last 8 (days late)</th><SortTh k="total" sort={sort} className="r">Amount paid late</SortTh></tr></thead>
                 <tbody>
-                  {d.clients.map((c) => {
+                  {lateClients.map((c) => {
                     const t = TREND[c.trend]
                     const risk: Tone = c.avg > 90 ? 'critical' : c.avg > 30 ? 'warning' : 'good'
                     return (
@@ -209,7 +223,7 @@ export function LatePayers() {
                         <td className="r">{c.max}d</td>
                         <td><Badge tone={risk}>{risk === 'critical' ? 'High' : risk === 'warning' ? 'Medium' : 'Low'}</Badge></td>
                         <td><span className="inline-flex items-center gap-1 text-xs font-medium text-ink-2"><t.icon className="size-3.5" />{t.label}</span></td>
-                        <td><Sparkline values={c.recent} color={groupColor(c.group)} /></td>
+                        <td title={`Days late, oldest → latest: ${c.recent.join(', ')}`}><Sparkline values={c.recent} color={groupColor(c.group)} /></td>
                         <td className="r">{aed(c.total)}</td>
                       </tr>
                     )
@@ -256,15 +270,19 @@ function PvaTable({ d: full, planLabel, actLabel, tagBadges, tag = 'all', openCl
       .filter((g) => g.clients.length)
     return { ...full, groups, total: sum(groups) }
   }, [full, tag])
+  const sort = useSort()
+  type PvaLine = { plan: number; actual: number; planCnt: number; actCnt: number }
+  const pv = (x: PvaLine, k: string) => (k === 'var' ? x.actual - x.plan : k === 'ach' ? (x.plan ? x.actual / x.plan : null) : x[k as keyof PvaLine])
+  const groups = sortRows(d.groups, sort.s, (g, k) => (k === 'name' ? g.group : pv(g, k))).map((g) => ({ ...g, clients: sortRows(g.clients, sort.s, (c, k) => (k === 'name' ? c.client : pv(c, k))) }))
   if (!d.groups.length) return <Empty title="No data for this selection" />
   return (
     <>
     <ExpandControls className="justify-end px-4 pt-2" onExpand={() => ex.setAll(d.groups.map((g) => g.group))} onCollapse={ex.clear} />
     <TableWrap max={640}>
       <table className="tbl">
-        <thead><tr><th>Group / client</th><th className="r">{planLabel}</th><th className="r">#</th><th className="r">{actLabel}</th><th className="r">#</th><th className="r">Variance</th><th className="r">Achieved</th><th>Flags</th></tr></thead>
+        <thead><tr><SortTh k="name" sort={sort} text>Group / client</SortTh><SortTh k="plan" sort={sort} className="r">{planLabel}</SortTh><SortTh k="planCnt" sort={sort} className="r">#</SortTh><SortTh k="actual" sort={sort} className="r">{actLabel}</SortTh><SortTh k="actCnt" sort={sort} className="r">#</SortTh><SortTh k="var" sort={sort} className="r">Variance</SortTh><SortTh k="ach" sort={sort} className="r">Achieved</SortTh><th>Flags</th></tr></thead>
         <tbody>
-          {d.groups.map((g) => (
+          {groups.map((g) => (
             <Fragment key={g.group}>
               <tr {...toggleRow(ex, g.group, 'bg-slate-50/80')}>
                 <td><Expander open={ex.has(g.group)} onClick={() => ex.toggle(g.group)}><GroupTag group={g.group} /><span className="text-xs text-ink-3">({g.clients.length})</span></Expander></td>

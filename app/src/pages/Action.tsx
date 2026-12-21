@@ -1,9 +1,9 @@
 import clsx from 'clsx'
 import { CalendarClock, ChevronDown, ChevronRight, Coins, FileWarning, Hash, Wallet } from 'lucide-react'
-import { Fragment, useMemo, type ReactNode } from 'react'
-import { Badge, Card, Empty, ExpandControls, Expander, Field, FilterBar, Flow, FlowArrow, FlowCard, FlowSplit, StatusDot, GroupTag, Kpi, KpiGrid, Page, PickChip, Segmented, Select, TableWrap, Toggle, groupOptions, monthOptions, linkRow, toggleRow, useExpand, yearOptions, type Opt, type Tone } from '../components/ui'
+import { Fragment, useMemo, useState, type ReactNode } from 'react'
+import { Badge, Card, Empty, ExpandControls, Expander, Field, FilterBar, Flow, FlowArrow, FlowCard, FlowSplit, StatusDot, GroupTag, Kpi, KpiGrid, Page, PickChip, Segmented, Select, TableWrap, Toggle, groupOptions, monthOptions, linkRow, sortRows, SortTh, toggleRow, useExpand, useSort, yearOptions, type Opt, type Tone } from '../components/ui'
 import {
-  cashInflow, contractValue, invoiceFlow, paymentFlow, groupTree, invState, invTrackDate, invoiceTracking, paymentTracking, renewals, splitTill, type InvState,
+  cashInflow, contractValue, invoiceFlow, paymentFlow, groupTree, invState, invTrackDate, invoiceTracking, paymentTracking, renewals, splitTill, type CashEntry, type InvState,
 } from '../calc/action'
 import { GROUPS } from '../lib/constants'
 import { daysUntil } from '../lib/dates'
@@ -51,13 +51,16 @@ function TrackFilters({ f, set, reset, years, groups, statusLabels, rangeLabel }
 }
 
 function Section({ title, count, total, tone, children }: { title: string; count: number; total: string; tone: 'info' | 'warning' | 'critical'; children: ReactNode }) {
+  const [open, setOpen] = useState(true)
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2">
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} title={open ? 'Fold this section' : 'Open this section'}
+        className="-mx-1 flex flex-wrap items-center gap-2 rounded-md px-1 py-0.5 text-left hover:bg-slate-50">
+        {open ? <ChevronDown className="size-4 text-ink-4" /> : <ChevronRight className="size-4 text-ink-4" />}
         <Badge tone={tone}>{title}</Badge>
         <span className="text-xs text-ink-3">{plural(count, 'item')} · {total}</span>
-      </div>
-      {children}
+      </button>
+      {open && children}
     </div>
   )
 }
@@ -72,13 +75,17 @@ function urgency(d: string | null): { tone: Tone; text: string } | null {
   return { tone: 'neutral', text: `${n}d left` }
 }
 
-function RenewalTable({ rows }: { rows: Order[] }) {
+function RenewalTable({ rows: all }: { rows: Order[] }) {
   const go = useGo()
+  const sort = useSort()
+  const rows = useMemo(() => sortRows(all, sort.s, (r, k) => ({
+    client: r.client, proj: r.proj, group: r.group, start: r.startDate, end: r.endDate, value: contractValue(r), status: r.status,
+  } as Record<string, SortVal>)[k]), [all, sort.s])
   if (!rows.length) return <Empty title="No contracts" />
   return (
     <TableWrap max={620}>
       <table className="tbl">
-        <thead><tr><th>Client</th><th>Project</th><th>Group</th><th>Start</th><th>End</th><th>Urgency</th><th className="r">Value</th><th>Status</th></tr></thead>
+        <thead><tr><SortTh k="client" sort={sort} text>Client</SortTh><SortTh k="proj" sort={sort} text>Project</SortTh><SortTh k="group" sort={sort} text>Group</SortTh><SortTh k="start" sort={sort}>Start</SortTh><SortTh k="end" sort={sort} text>End</SortTh><SortTh k="end" sort={sort} text>Urgency</SortTh><SortTh k="value" sort={sort} className="r">Value</SortTh><SortTh k="status" sort={sort} text>Status</SortTh></tr></thead>
         <tbody>
           {rows.map((r, i) => {
             const u = urgency(r.endDate)
@@ -138,19 +145,38 @@ export function Renewals() {
 }
 
 /* ── Group → client → item tree used by invoice and payment tracking ── */
-interface Col<T> { head: string; cell: (r: T) => ReactNode; r?: boolean; sum?: (rows: T[]) => ReactNode }
+interface Col<T> { head: string; cell: (r: T) => ReactNode; r?: boolean; sum?: (rows: T[]) => ReactNode; /** sort value */ v?: (r: T) => SortVal }
+type SortVal = string | number | null | undefined
+/** Group / client sort value: amounts add up, dates and text take the earliest. */
+function aggVal<T>(rows: T[], v?: (r: T) => SortVal): SortVal {
+  if (!v) return null
+  const vs = rows.map(v).filter((x) => x !== null && x !== undefined && x !== '')
+  if (!vs.length) return null
+  return typeof vs[0] === 'number' ? (vs as number[]).reduce((a, b) => a + b, 0) : (vs as string[]).sort()[0]
+}
 
 function TreeTable<T extends Invoice>({ rows, cols, label }: { rows: T[]; cols: Col<T>[]; label: (r: T) => ReactNode }) {
-  const tree = useMemo(() => groupTree(rows), [rows])
   const ex = useExpand()
   const det = useExpand()
+  const sort = useSort()
+  // Headings sort groups, clients inside them and the invoices inside those
+  const tree = useMemo(() => {
+    const at = (k: string) => (k === 'label' ? undefined : cols[+k]?.v)
+    return sortRows(groupTree(rows), sort.s, (g, k) => (k === 'label' ? g.key : aggVal(g.rows, at(k)))).map((g) => ({
+      ...g,
+      clients: sortRows(g.clients, sort.s, (c, k) => (k === 'label' ? c.key : aggVal(c.rows, at(k)))).map((c) => ({
+        ...c,
+        sorted: sortRows(c.rows, sort.s, (r, k) => (k === 'label' ? r.inv || r.project : at(k)?.(r))),
+      })),
+    }))
+  }, [rows, cols, sort.s])
   if (!rows.length) return <Empty title="Nothing here" />
   return (
     <div>
       <ExpandControls className="justify-end px-4 pt-2" onExpand={() => ex.setAll(tree.flatMap((g) => [g.key, ...g.clients.map((c) => `${g.key}|${c.key}`)]))} onCollapse={() => { ex.clear(); det.clear() }} />
       <TableWrap max={640}>
         <table className="tbl">
-          <thead><tr><th>Group / client / invoice</th>{cols.map((c) => <th key={c.head} className={c.r ? 'r' : ''}>{c.head}</th>)}</tr></thead>
+          <thead><tr><SortTh k="label" sort={sort} text>Group / client / invoice</SortTh>{cols.map((c, i) => c.v ? <SortTh key={c.head} k={String(i)} sort={sort} text={!c.r && c.head === 'Status'} className={c.r ? 'r' : ''}>{c.head}</SortTh> : <th key={c.head} className={c.r ? 'r' : ''}>{c.head}</th>)}</tr></thead>
           <tbody>
             {tree.map((g) => (
               <Fragment key={g.key}>
@@ -166,7 +192,8 @@ function TreeTable<T extends Invoice>({ rows, cols, label }: { rows: T[]; cols: 
                         <td><Expander depth={1} open={ex.has(ck)} onClick={() => ex.toggle(ck)}><span className="max-w-72 truncate font-medium text-ink-2" title={c.key}>{c.key}</span><span className="text-xs text-ink-3">({c.rows.length})</span></Expander></td>
                         {cols.map((col) => <td key={col.head} className={clsx(col.r && 'r', 'font-medium')}>{col.sum?.(c.rows)}</td>)}
                       </tr>
-                      {ex.has(ck) && c.rows.map((r, i) => {
+                      {ex.has(ck) && c.sorted.map((r) => {
+                        const i = c.rows.indexOf(r)
                         const k = `${ck}|${i}`, o = det.has(k)
                         return (
                           <Fragment key={i}>
@@ -202,12 +229,12 @@ const INV_STATE: Record<InvState, { tone: Tone; label: string }> = {
 }
 const gap = (r: Invoice) => Math.max(0, r.invPlan - r.invAmt)
 const invCols: Col<Invoice>[] = [
-  { head: 'Plan date', cell: (r) => date(r.invPlanDate) },
-  { head: 'Planned', r: true, cell: (r) => aed(r.invPlan), sum: sumAed((r) => r.invPlan) },
-  { head: 'Invoice date', cell: (r) => date(r.invDate) },
-  { head: 'Invoiced', r: true, cell: (r) => aed(r.invAmt), sum: sumAed((r) => r.invAmt) },
-  { head: 'Gap', r: true, cell: (r) => aed(gap(r)), sum: sumAed(gap) },
-  { head: 'Status', cell: (r) => { const s = INV_STATE[invState(r)]; return <Badge tone={s.tone}>{s.label}</Badge> } },
+  { head: 'Plan date', cell: (r) => date(r.invPlanDate), v: (r) => r.invPlanDate },
+  { head: 'Planned', r: true, cell: (r) => aed(r.invPlan), sum: sumAed((r) => r.invPlan), v: (r) => r.invPlan },
+  { head: 'Invoice date', cell: (r) => date(r.invDate), v: (r) => r.invDate },
+  { head: 'Invoiced', r: true, cell: (r) => aed(r.invAmt), sum: sumAed((r) => r.invAmt), v: (r) => r.invAmt },
+  { head: 'Gap', r: true, cell: (r) => aed(gap(r)), sum: sumAed(gap), v: gap },
+  { head: 'Status', cell: (r) => { const s = INV_STATE[invState(r)]; return <Badge tone={s.tone}>{s.label}</Badge> }, v: (r) => INV_STATE[invState(r)].label },
 ]
 
 export function InvoiceTracking() {
@@ -232,7 +259,7 @@ export function InvoiceTracking() {
         <FlowArrow />
         <FlowCard label="Pending" primary={aed(fl.pending.value)} secondary={plural(fl.pending.count, 'item')} sub={fl.pendingLate ? <><StatusDot tone="critical" />{fl.pendingLate} past plan date</> : undefined} accent="#f2a600" selected={f.status === 'open' && plain} onClick={() => card({ status: f.status === 'open' && plain ? 'all' : 'open' })} />
         <FlowArrow />
-        <FlowSplit label="Invoiced vs plan date" parts={[
+        <FlowSplit label="Invoiced vs plan date" onClick={() => card({ status: f.status === 'closed' && plain ? 'all' : 'closed' })} parts={[
           { label: 'On time', tone: 'good', primary: fl.onTimePct === null ? '–' : `${fl.onTimePct}%`, secondary: `${fl.onTime.count} · ${aed(fl.onTime.value)}`, selected: f.timing === 'ontime', onClick: () => card(f.timing === 'ontime' ? { status: 'all' } : { timing: 'ontime', status: 'all' }) },
           { label: 'Delayed', tone: 'critical', primary: fl.onTimePct === null ? '–' : `${100 - fl.onTimePct}%`, secondary: `${fl.delayed.count} · ${aed(fl.delayed.value)}`, selected: f.timing === 'delayed', onClick: () => card(f.timing === 'delayed' ? { status: 'all' } : { timing: 'delayed', status: 'all' }) },
         ]} />
@@ -261,12 +288,12 @@ function ageBadge(r: Invoice) {
   return <Badge tone="neutral">Upcoming</Badge>
 }
 const payCols: Col<Invoice>[] = [
-  { head: 'Invoice date', cell: (r) => date(r.invDate) },
-  { head: 'Invoiced', r: true, cell: (r) => aed(r.invAmt), sum: sumAed((r) => r.invAmt) },
-  { head: 'Due date', cell: (r) => date(r.payDueDate) },
-  { head: 'Received', r: true, cell: (r) => aed(r.payRec), sum: sumAed((r) => r.payRec) },
-  { head: 'Outstanding', r: true, cell: (r) => aed(r.payDue), sum: sumAed((r) => r.payDue) },
-  { head: 'Status', cell: ageBadge },
+  { head: 'Invoice date', cell: (r) => date(r.invDate), v: (r) => r.invDate },
+  { head: 'Invoiced', r: true, cell: (r) => aed(r.invAmt), sum: sumAed((r) => r.invAmt), v: (r) => r.invAmt },
+  { head: 'Due date', cell: (r) => date(r.payDueDate), v: (r) => r.payDueDate },
+  { head: 'Received', r: true, cell: (r) => aed(r.payRec), sum: sumAed((r) => r.payRec), v: (r) => r.payRec },
+  { head: 'Outstanding', r: true, cell: (r) => aed(r.payDue), sum: sumAed((r) => r.payDue), v: (r) => r.payDue },
+  { head: 'Status', cell: ageBadge, v: (r) => r.status },
 ]
 
 export function PaymentTracking() {
@@ -296,7 +323,7 @@ export function PaymentTracking() {
           { label: 'Upcoming', tone: 'neutral', primary: aed(fl.upcoming.value), secondary: plural(fl.upcoming.count, 'invoice'), selected: f.timing === 'upcoming', onClick: () => pick('upcoming', 'open') },
         ]} />
         <FlowArrow />
-        <FlowSplit label="Collected vs due date" parts={[
+        <FlowSplit label="Collected vs due date" onClick={() => card({ status: f.status === 'closed' && plain ? 'all' : 'closed' })} parts={[
           { label: 'On time', tone: 'good', primary: fl.onTimePct === null ? '–' : `${fl.onTimePct}%`, secondary: `${fl.onTime.count} · ${aed(fl.onTime.value)}`, selected: f.timing === 'ontime', onClick: () => pick('ontime', 'all') },
           { label: 'Delayed', tone: 'critical', primary: fl.onTimePct === null ? '–' : `${100 - fl.onTimePct}%`, secondary: `${fl.delayed.count} · ${aed(fl.delayed.value)}`, selected: f.timing === 'delayed', onClick: () => pick('delayed', 'all') },
         ]} />
@@ -337,7 +364,16 @@ export function CashInflow() {
     if (f.focus === 'next') return add(n.cols, 4) + add(n.colsF, 4) > 0
     return true
   }
-  const tree = d.tree.filter(bucket).map((g) => ({ ...g, clients: g.clients.filter(bucket) }))
+  const sort = useSort()
+  // Sort value of a group / client / invoice line for the heading clicked
+  const amt = (n: { overdue: number; overdueF: number; cols: number[]; colsF: number[]; sum: number }, k: string) =>
+    k === 'overdue' ? n.overdue + n.overdueF : k === 'total' ? n.sum : n.cols[+k.slice(1)] + n.colsF[+k.slice(1)]
+  const tree = sortRows(d.tree.filter(bucket), sort.s, (g, k) => (k === 'label' ? g.key : amt(g, k))).map((g) => ({
+    ...g,
+    clients: sortRows(g.clients.filter(bucket), sort.s, (c, k) => (k === 'label' ? c.key : amt(c, k))),
+  }))
+  const entryVal = (e: CashEntry, k: string): SortVal =>
+    k === 'label' ? e.inv : k === 'total' ? e.amt : k === 'overdue' ? (e.bucket === 'overdue' ? e.amt : null) : e.bucket === +k.slice(1) ? e.amt : null
   const focus = (k: string) => ({ selected: f.focus === k, onClick: () => set({ focus: f.focus === k ? 'all' : k }) })
   const thisMonth = d.total.cols.slice(0, 4).reduce((a, b) => a + b, 0) + (f.forecast ? d.total.colsF.slice(0, 4).reduce((a, b) => a + b, 0) : 0)
   const next5 = d.total.cols.slice(4).reduce((a, b) => a + b, 0) + (f.forecast ? d.total.colsF.slice(4).reduce((a, b) => a + b, 0) : 0)
@@ -361,10 +397,10 @@ export function CashInflow() {
             <table className="tbl">
               <thead>
                 <tr>
-                  <th className="min-w-56">Group / client</th>
-                  <th className="r bg-red-50!">Overdue</th>
-                  {d.cols.map((c, i) => <th key={i} className={clsx('r', c.isCurr && 'bg-sky-50!')}><div>{c.label}</div>{c.sub && <div className="text-[10px] font-normal normal-case">{c.sub}</div>}</th>)}
-                  <th className="r">Total</th>
+                  <SortTh k="label" sort={sort} text className="min-w-56">Group / client</SortTh>
+                  <SortTh k="overdue" sort={sort} className="r bg-red-50!">Overdue</SortTh>
+                  {d.cols.map((c, i) => <SortTh key={i} k={`c${i}`} sort={sort} className={clsx('r', c.isCurr && 'bg-sky-50!')}><span className="flex flex-col items-end"><span>{c.label}</span>{c.sub && <span className="text-[10px] font-normal normal-case">{c.sub}</span>}</span></SortTh>)}
+                  <SortTh k="total" sort={sort} className="r">Total</SortTh>
                 </tr>
               </thead>
               <tbody>
@@ -386,7 +422,8 @@ export function CashInflow() {
                             {c.cols.map((x, i) => <td key={i} className="r">{v(x, c.colsF[i])}</td>)}
                             <td className="r font-medium">{compact(c.sum)}</td>
                           </tr>
-                          {ex.has(ck) && c.entries.filter((e) => e.bucket !== -1).map((e, i) => {
+                          {ex.has(ck) && sortRows(c.entries.filter((e) => e.bucket !== -1), sort.s, entryVal).map((e) => {
+                            const i = c.entries.indexOf(e)
                             const k = `${ck}|${i}`, o = det.has(k)
                             return (
                               <Fragment key={i}>

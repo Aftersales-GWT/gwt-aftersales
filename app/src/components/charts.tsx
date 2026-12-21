@@ -3,7 +3,7 @@ import { BarChart3, Table2 } from 'lucide-react'
 import { useRef, useState, type ReactNode } from 'react'
 import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { compact } from '../lib/format'
-import { Card } from './ui'
+import { Card, SortTh, sortRows, useSort } from './ui'
 
 export interface Series { key: string; label: string; color: string }
 type Row = Record<string, string | number>
@@ -46,11 +46,15 @@ function TipBox({ active, payload, label, fmt, series, total, hint }: { active?:
   )
 }
 
-function DataTable({ data, series, xKey, xLabel, fmt, total, onSelect, isSelected }: { data: Row[]; series: Series[]; xKey: string; xLabel: string; fmt: (v: number) => string; total?: boolean; onSelect?: (row: Row, series?: string) => void; isSelected?: (row: Row) => boolean }) {
+function DataTable({ data: all, series, xKey, xLabel, fmt, total, onSelect, isSelected }: { data: Row[]; series: Series[]; xKey: string; xLabel: string; fmt: (v: number) => string; total?: boolean; onSelect?: (row: Row, series?: string) => void; isSelected?: (row: Row) => boolean }) {
+  const sort = useSort()
+  const sum = (r: Row) => series.reduce((a, s) => a + Number(r[s.key] ?? 0), 0)
+  // The first column keeps the chart's own order (months, years) unless a heading is clicked
+  const data = sortRows(all, sort.s, (r, k) => (k === '__x' ? all.indexOf(r) : k === '__t' ? sum(r) : Number(r[k] ?? 0)))
   return (
     <div className="scroll-thin max-h-80 overflow-auto">
       <table className="tbl">
-        <thead><tr><th>{xLabel}</th>{series.map((s) => <th key={s.key} className="r">{s.label}</th>)}{total && series.length > 1 && <th className="r">Total</th>}</tr></thead>
+        <thead><tr><SortTh k="__x" sort={sort} text>{xLabel}</SortTh>{series.map((s) => <SortTh key={s.key} k={s.key} sort={sort} className="r">{s.label}</SortTh>)}{total && series.length > 1 && <SortTh k="__t" sort={sort} className="r">Total</SortTh>}</tr></thead>
         <tbody>
           {data.map((r, i) => (
             <tr key={i} className={clsx(onSelect && 'cursor-pointer hover:bg-brand-50/60', isSelected?.(r) && 'bg-brand-50')} onClick={onSelect && (() => onSelect(r))}>

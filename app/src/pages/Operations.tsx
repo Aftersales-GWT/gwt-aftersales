@@ -1,7 +1,9 @@
 import clsx from 'clsx'
+import type { Order } from '../lib/types'
+import { OrderDetail } from '../components/OrderDetail'
 import { AlertOctagon, ChevronDown, ChevronRight, Lightbulb, ListTodo } from 'lucide-react'
 import { Fragment, useMemo } from 'react'
-import { Badge, Card, Empty, ExpandControls, Expander, Field, Flow, FlowArrow, FlowCard, FilterBar, GroupChips, GroupTag, Kpi, KpiGrid, Page, Progress, Segmented, Select, TableWrap, Toggle, ROW_CLICK, monthOptions, toggleRow, useExpand, type Tone } from '../components/ui'
+import { Badge, Card, Empty, ExpandControls, Expander, Field, Flow, FlowArrow, FlowCard, FilterBar, GroupChips, GroupTag, Kpi, KpiGrid, Page, Progress, Segmented, Select, TableWrap, Toggle, ROW_CLICK, SortTh, monthOptions, sortRows, toggleRow, useExpand, useSort, type Tone } from '../components/ui'
 import { siteReport, isSiteDone } from '../calc/misc'
 import { delayDays, orderStatus } from '../calc/orders'
 import { hasText } from '../lib/constants'
@@ -51,6 +53,13 @@ export function OrderStatus() {
   const keys = d.clients.map((c) => c.client)
   // An order row opens to show its full details
   const det = useExpand()
+  // Headings sort clients (by their totals / first order) and the orders inside them
+  const sort = useSort()
+  const ov = (r: Order, k: string) => ({
+    proj: r.proj, group: r.group, status: r.status, sales: r.salesPerson, start: r.startDate, end: r.endDate, pct: r.complPct, delay: delayDays(r), value: r.orderValTax,
+  } as Record<string, string | number | null>)[k]
+  const clients = sortRows(d.clients, sort.s, (c, k) => (k === 'proj' ? c.client : k === 'value' ? c.total : sortRows(c.orders, sort.s, ov).map((r) => ov(r, k))[0]))
+    .map((c) => ({ ...c, sorted: sortRows(c.orders, sort.s, ov) }))
 
   return (
     <Page title="Order Status" subtitle="Number and value of orders by status. Click a card to show those orders below.">
@@ -59,7 +68,7 @@ export function OrderStatus() {
         <Field label="Sales year"><Segmented value={f.year} onChange={(v) => set({ year: v })} options={[...years.map((y) => ({ value: String(y), label: String(y) })), { value: 'all', label: 'All' }]} /></Field>
         <Field label="Sales person"><Select value={f.sales} onChange={(v) => set({ sales: v })} options={[{ value: 'all', label: 'Everyone' }, ...people.map((p) => ({ value: p, label: p }))]} /></Field>
         <Field label="Status"><Segmented value={f.status} onChange={(v) => set({ status: v })} options={ORDER_STATUSES} /></Field>
-        <Field label="Sort"><Select value={f.sort} onChange={(v) => set({ sort: v })} options={[{ value: 'value', label: 'Value' }, { value: 'pct', label: 'Completion' }, { value: 'date', label: 'End date' }, { value: 'client', label: 'Client' }]} /></Field>
+        <Field label="Sort"><Select value={f.sort} onChange={(v) => { sort.clear(); set({ sort: v }) }} options={[{ value: 'value', label: 'Value' }, { value: 'pct', label: 'Completion' }, { value: 'date', label: 'End date' }, { value: 'client', label: 'Client' }]} /></Field>
         <Field label=" "><Toggle checked={f.challengesOnly} onChange={(v) => set({ challengesOnly: v })} label="With challenges only" /></Field>
         {f.client && <Field label="Client"><button onClick={() => set({ client: '' })} title="Show all clients" className="inline-flex h-9 max-w-64 items-center gap-1.5 rounded-md bg-brand-50 px-3 text-sm font-medium text-brand-600 hover:bg-brand-50/70"><span className="truncate">{f.client}</span><span aria-hidden>✕</span></button></Field>}
       </FilterBar>
@@ -83,15 +92,16 @@ export function OrderStatus() {
         {d.clients.length ? (
           <TableWrap max={720}>
             <table className="tbl">
-              <thead><tr><th>Client / project</th><th>Group</th><th>Status</th><th>Sales</th><th>Start</th><th>End</th><th>Completion</th><th className="r">Delay</th><th className="r">Value (incl. tax)</th></tr></thead>
+              <thead><tr><SortTh k="proj" sort={sort} text>Client / project</SortTh><SortTh k="group" sort={sort} text>Group</SortTh><SortTh k="status" sort={sort} text>Status</SortTh><SortTh k="sales" sort={sort} text>Sales</SortTh><SortTh k="start" sort={sort}>Start</SortTh><SortTh k="end" sort={sort}>End</SortTh><SortTh k="pct" sort={sort}>Completion</SortTh><SortTh k="delay" sort={sort} className="r">Delay</SortTh><SortTh k="value" sort={sort} className="r">Value (incl. tax)</SortTh></tr></thead>
               <tbody>
-                {d.clients.map((c) => (
+                {clients.map((c) => (
                   <Fragment key={c.client}>
                     <tr {...toggleRow(ex, c.client, 'bg-slate-50/60')}>
                       <td colSpan={8}><Expander open={open(c.client)} onClick={() => ex.toggle(c.client)}><span className="font-medium">{c.client}</span><span className="text-xs text-ink-3">({c.orders.length})</span></Expander></td>
                       <td className="r font-semibold">{money(c.total)}</td>
                     </tr>
-                    {open(c.client) && c.orders.map((r, i) => {
+                    {open(c.client) && c.sorted.map((r) => {
+                      const i = c.orders.indexOf(r)
                       const dd = delayDays(r)
                       const k = `${c.client}|${i}`, o = det.has(k)
                       return (
@@ -113,22 +123,7 @@ export function OrderStatus() {
                           {o && (
                             <tr className="bg-brand-50/40">
                               <td colSpan={9} className="pl-17">
-                                <dl className="grid grid-cols-2 gap-x-6 gap-y-1 py-1 text-xs sm:grid-cols-4">
-                                  {([
-                                    ['Client', r.client || '—'],
-                                    ['Sales year', r.salesYear || '—'],
-                                    ['Priority', r.priority || '—'],
-                                    ['Sales person', r.salesPerson || '—'],
-                                    ['Start', date(r.startDate)],
-                                    ['End', date(r.endDate)],
-                                    ['Expected completion', date(r.expComplDate)],
-                                    ['Actual completion', date(r.actComplDate)],
-                                    ['Order value (excl. tax)', money(r.orderVal)],
-                                    ['Order value (incl. tax)', money(r.orderValTax)],
-                                    ['Completion', `${r.complPct}%`],
-                                    ['Delay', dd !== null && dd > 0 ? `${dd} days late` : '—'],
-                                  ] as const).map(([l, v]) => <div key={l}><dt className="text-ink-3">{l}</dt><dd className="font-medium text-ink-2">{v}</dd></div>)}
-                                </dl>
+                                <OrderDetail r={r} delay={dd} />
                               </td>
                             </tr>
                           )}
@@ -158,6 +153,14 @@ export function SiteReport() {
   const { lowLights, highLights, status } = useData()
   const [f, set, reset] = usePageFilters('site')
   const d = useMemo(() => siteReport(lowLights, highLights, f), [lowLights, highLights, f])
+  const sort = useSort()
+  const hsort = useSort()
+  const RISK: Record<string, number> = { high: 3, medium: 2, low: 1 }
+  const sd = (x: string) => (/^\d{4}-\d{2}-\d{2}$/.test(x) ? x : null)
+  const ll = sortRows(d.ll, sort.s, (r, k) => ({
+    project: r.project, date: sd(r.date), desc: r.desc, risk: RISK[(r.risk || '').toLowerCase()] ?? null, solution: r.solution, closed: sd(r.solDate), status: r.status,
+  } as Record<string, string | number | null>)[k])
+  const hl = sortRows(d.hl, hsort.s, (r, k) => ({ project: r.project, date: sd(r.date), desc: r.desc } as Record<string, string | null>)[k])
   // Click a row: show only that project (low lights, high lights and cards); click again to clear
   const projRow = (p: string) => {
     const name = p.trim(), on = !!name && f.project === name
@@ -184,9 +187,9 @@ export function SiteReport() {
         {d.ll.length ? (
           <TableWrap>
             <table className="tbl">
-              <thead><tr><th>Project</th><th>Reported</th><th>Description</th><th>Risk</th><th>Solution</th><th>Closed</th><th>Status</th></tr></thead>
+              <thead><tr><SortTh k="project" sort={sort} text>Project</SortTh><SortTh k="date" sort={sort}>Reported</SortTh><SortTh k="desc" sort={sort} text>Description</SortTh><SortTh k="risk" sort={sort}>Risk</SortTh><SortTh k="solution" sort={sort} text>Solution</SortTh><SortTh k="closed" sort={sort}>Closed</SortTh><SortTh k="status" sort={sort} text>Status</SortTh></tr></thead>
               <tbody>
-                {d.ll.map((r, i) => (
+                {ll.map((r, i) => (
                   <tr key={i} {...projRow(r.project)}>
                     <td className="font-medium">{r.project || '–'}</td>
                     <td className="whitespace-nowrap text-ink-2">{showDate(r.date)}</td>
@@ -208,8 +211,8 @@ export function SiteReport() {
         {d.hl.length ? (
           <TableWrap>
             <table className="tbl">
-              <thead><tr><th>Project</th><th>Date</th><th>Description</th></tr></thead>
-              <tbody>{d.hl.map((r, i) => <tr key={i} {...projRow(r.project)}><td className="font-medium">{r.project || '–'}</td><td className="whitespace-nowrap text-ink-2">{showDate(r.date)}</td><td className="text-ink-2">{r.desc || '–'}</td></tr>)}</tbody>
+              <thead><tr><SortTh k="project" sort={hsort} text>Project</SortTh><SortTh k="date" sort={hsort}>Date</SortTh><SortTh k="desc" sort={hsort} text>Description</SortTh></tr></thead>
+              <tbody>{hl.map((r, i) => <tr key={i} {...projRow(r.project)}><td className="font-medium">{r.project || '–'}</td><td className="whitespace-nowrap text-ink-2">{showDate(r.date)}</td><td className="text-ink-2">{r.desc || '–'}</td></tr>)}</tbody>
             </table>
           </TableWrap>
         ) : <Empty title="No high lights for this selection" />}

@@ -1,7 +1,7 @@
 import clsx from 'clsx'
 import { CalendarCheck, CalendarDays, ChevronDown, ChevronRight, FileText, LayoutGrid, List, Percent, Send, Trophy, Workflow, XCircle } from 'lucide-react'
 import { Fragment, useMemo } from 'react'
-import { Badge, Card, Empty, ExpandControls, Expander, Field, FilterBar, Kpi, KpiGrid, Page, PickChip, Segmented, Select, TableWrap, monthOptions, toggleRow, useExpand } from '../components/ui'
+import { Badge, Card, Empty, ExpandControls, Expander, Field, FilterBar, Kpi, KpiGrid, Page, PickChip, Segmented, Select, SortTh, TableWrap, monthOptions, sortRows, toggleRow, useExpand, useSort } from '../components/ui'
 import { TRACKER_PERIODS, TRACKER_STAGES, effStage, fieldTracker, overdueFlag } from '../calc/misc'
 import { aed, plural, shortDate } from '../lib/format'
 import type { Lead } from '../lib/types'
@@ -40,6 +40,8 @@ export function FieldTracker() {
   // List view: stage rows start open (`shut` holds the closed ones); a lead row opens to show its full text
   const shut = useExpand()
   const full = useExpand()
+  const sort = useSort()
+  const lv = (r: Lead, k: string) => ({ client: r.client, job: r.jobNum, scope: r.scope, planned: r.svPlanned, done: r.svCompleted, proposal: r.proposalDate, amount: r.amount, remarks: r.remarks } as Record<string, string | number | null>)[k]
   const boardStages = d.stages.filter((s) => !f.stages.length || f.stages.includes(s.key))
   const toggleStage = (s: string) => set({ stages: f.stages.includes(s) ? f.stages.filter((x) => x !== s) : [...f.stages, s] })
 
@@ -131,7 +133,7 @@ export function FieldTracker() {
           {d.rows.length ? (
             <TableWrap max={720}>
               <table className="tbl">
-                <thead><tr><th>Client</th><th>Job #</th><th>Scope</th><th>Visit planned</th><th>Visit done</th><th>Proposal</th><th className="r">Amount</th><th>Remarks / flag</th></tr></thead>
+                <thead><tr><SortTh k="client" sort={sort} text>Client</SortTh><SortTh k="job" sort={sort} text>Job #</SortTh><SortTh k="scope" sort={sort} text>Scope</SortTh><SortTh k="planned" sort={sort}>Visit planned</SortTh><SortTh k="done" sort={sort}>Visit done</SortTh><SortTh k="proposal" sort={sort}>Proposal</SortTh><SortTh k="amount" sort={sort} className="r">Amount</SortTh><SortTh k="remarks" sort={sort} text>Remarks / flag</SortTh></tr></thead>
                 <tbody>
                   {[...d.stages.map((s) => ({ key: s.key, label: s.label, rows: s.rows, value: s.value })), { key: 'other', label: 'Other status', rows: d.other, value: d.other.reduce((a, r) => a + r.amount, 0) }]
                     .filter((s) => s.rows.length)
@@ -140,7 +142,8 @@ export function FieldTracker() {
                         <td colSpan={6}><Expander open={!shut.has(s.key)} onClick={() => shut.toggle(s.key)}><span className="inline-flex items-center gap-2 font-semibold"><span className="size-2.5 rounded-full" style={{ background: STAGE_COLOR[s.key] ?? '#94a3b8' }} />{s.label}<span className="text-xs font-normal text-ink-3">({s.rows.length})</span></span></Expander></td>
                         <td className="r font-semibold">{aed(s.value)}</td><td />
                       </tr>,
-                      ...(shut.has(s.key) ? [] : s.rows).map((r, i) => {
+                      ...(shut.has(s.key) ? [] : sortRows(s.rows, sort.s, lv)).map((r) => {
+                        const i = s.rows.indexOf(r)
                         const k = `${s.key}-${i}`, o = full.has(k)
                         return (
                         <tr key={k} {...toggleRow(full, k, o ? 'bg-brand-50/40' : undefined)}>

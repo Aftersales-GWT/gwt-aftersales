@@ -1,7 +1,7 @@
 import { ArrowRight, CheckCircle2, ChevronDown, ChevronRight, ClipboardList, FileCheck2, FileClock, Hash, Layers, Trophy, XCircle } from 'lucide-react'
 import { Fragment, useMemo } from 'react'
 import { BarCard } from '../components/charts'
-import { Badge, Card, Empty, ExpandControls, Expander, Field, FilterBar, GroupChips, GroupTag, Kpi, KpiGrid, Page, Segmented, Select, TableWrap, Toggle, linkRow, monthOptions, toggleRow, useExpand, yearOptions } from '../components/ui'
+import { Badge, Card, Empty, ExpandControls, Expander, Field, FilterBar, GroupChips, GroupTag, Kpi, KpiGrid, Page, Segmented, Select, TableWrap, Toggle, SortTh, linkRow, monthOptions, sortRows, toggleRow, useExpand, useSort, yearOptions } from '../components/ui'
 import { PIPELINE_STAGES, normStage, orderPipeline, salesGroupCounts, salesHistory, salesOverview } from '../calc/sales'
 import { MONTHS, groupColor } from '../lib/constants'
 import { aed, date, money, pct, plural } from '../lib/format'
@@ -25,6 +25,9 @@ export function SalesOverview() {
     return { ...r, label: `${MONTHS[+m - 1]} ${y.slice(2)}` }
   })
   const series = groupSeries(d.groups)
+  const sort = useSort()
+  const table = sortRows(d.table, sort.s, (g, k) => (k === 'name' ? g.group : k === 'pct' ? (g.invPlan ? g.invRaised / g.invPlan : null) : ({ received: g.received, orderVal: g.orderVal, invPlan: g.invPlan, avgMonthly: g.avgMonthly, invRaised: g.invRaised } as Record<string, string | number | null>)[k]))
+    .map((g) => ({ ...g, clients: sortRows(g.clients, sort.s, (c, k) => ({ name: c.client, received: c.count, orderVal: c.value } as Record<string, string | number | null>)[k] ?? null) }))
 
   return (
     <Page title="Sales Overview" subtitle="Orders received by Sales Year; invoice plan and invoices raised by Invoice Plan Date">
@@ -56,9 +59,9 @@ export function SalesOverview() {
         right={<ExpandControls onExpand={() => ex.setAll(d.table.map((t) => t.group))} onCollapse={ex.clear} />}>
         <TableWrap>
           <table className="tbl">
-            <thead><tr><th>Group / client</th><th className="r">Orders</th><th className="r">Order value</th><th className="r">Invoice plan</th><th className="r">Avg / month</th><th className="r">Invoices raised</th><th className="r">Raised vs plan</th></tr></thead>
+            <thead><tr><SortTh k="name" sort={sort} text>Group / client</SortTh><SortTh k="received" sort={sort} className="r">Orders</SortTh><SortTh k="orderVal" sort={sort} className="r">Order value</SortTh><SortTh k="invPlan" sort={sort} className="r">Invoice plan</SortTh><SortTh k="avgMonthly" sort={sort} className="r">Avg / month</SortTh><SortTh k="invRaised" sort={sort} className="r">Invoices raised</SortTh><SortTh k="pct" sort={sort} className="r">Raised vs plan</SortTh></tr></thead>
             <tbody>
-              {d.table.map((g) => (
+              {table.map((g) => (
                 <Fragment key={g.group}>
                   <tr {...toggleRow(ex, g.group, 'bg-slate-50/60')}>
                     <td><Expander open={ex.has(g.group)} onClick={() => ex.toggle(g.group)}><GroupTag group={g.group} /></Expander></td>
@@ -95,6 +98,10 @@ export function SalesHistory() {
   const d = useMemo(() => salesHistory(orders, invoices, f.group), [orders, invoices, f.group])
   const go = useGo()
   const ex = useExpand()
+  const sort = useSort()
+  const yv = (ys: { count: number; value: number; invoiced: number }[], k: string) => { const [i, f2] = k.split(':'); return ys[+i]?.[f2 as 'count' | 'value' | 'invoiced'] ?? null }
+  const histRows = sortRows(d.rows, sort.s, (g, k) => (k === 'name' ? g.group : yv(g.years, k)))
+    .map((g) => ({ ...g, clients: sortRows(g.clients, sort.s, (c, k) => (k === 'name' ? c.client : yv(c.years, k))) }))
   const chart = d.years.map((y, i) => {
     const row: Record<string, string | number> = { year: String(y) }
     d.rows.forEach((r) => (row[r.group] = r.years[i].value))
@@ -113,11 +120,11 @@ export function SalesHistory() {
         <TableWrap>
           <table className="tbl">
             <thead>
-              <tr><th rowSpan={2}>Group / client</th>{d.years.map((y) => <th key={y} colSpan={3} className="text-center! border-l border-line">{y}</th>)}</tr>
-              <tr>{d.years.map((y) => <Fragment key={y}><th className="r border-l border-line">Orders</th><th className="r">Value</th><th className="r">Invoiced</th></Fragment>)}</tr>
+              <tr><SortTh k="name" sort={sort} text rowSpan={2}>Group / client</SortTh>{d.years.map((y) => <th key={y} colSpan={3} className="text-center! border-l border-line">{y}</th>)}</tr>
+              <tr>{d.years.map((y, i) => <Fragment key={y}><SortTh k={`${i}:count`} sort={sort} className="r border-l border-line">Orders</SortTh><SortTh k={`${i}:value`} sort={sort} className="r">Value</SortTh><SortTh k={`${i}:invoiced`} sort={sort} className="r">Invoiced</SortTh></Fragment>)}</tr>
             </thead>
             <tbody>
-              {d.rows.map((g) => (
+              {histRows.map((g) => (
                 <Fragment key={g.group}>
                   <tr {...toggleRow(ex, g.group, 'bg-slate-50/60')}>
                     <td><Expander open={ex.has(g.group)} onClick={() => ex.toggle(g.group)}><GroupTag group={g.group} /></Expander></td>
@@ -156,6 +163,10 @@ export function OrderPipeline() {
   // A job row opens to show the whole lead; site-visit leads can also open in Field Tracker
   const det = useExpand()
   const go = useGo()
+  const sort = useSort()
+  const jv = (j: (typeof d.rows)[number], k: string) => ({ job: j.jobNum, date: j.date, scope: j.scope, group: j.group, amount: j.amount, stage: normStage(j.status) } as Record<string, string | number | null>)[k]
+  const pClients = sortRows(d.clients, sort.s, (c, k) => (k === 'job' ? c.client : k === 'amount' ? c.total : jv(sortRows(c.jobs, sort.s, jv)[0], k)))
+    .map((c) => ({ ...c, sorted: sortRows(c.jobs, sort.s, jv) }))
   const closed = d.byStage.Won.count + d.byStage.Lost.count
   return (
     <Page title="Order Pipeline" subtitle="Leads with a proposal out — site-visit leads join once their proposal is sent">
@@ -176,15 +187,16 @@ export function OrderPipeline() {
         {d.clients.length ? (
           <TableWrap max={640}>
             <table className="tbl">
-              <thead><tr><th>Client / job #</th><th>Date</th><th>Scope of work</th><th>Group</th><th className="r">Amount</th><th>Stage</th></tr></thead>
+              <thead><tr><SortTh k="job" sort={sort} text>Client / job #</SortTh><SortTh k="date" sort={sort}>Date</SortTh><SortTh k="scope" sort={sort} text>Scope of work</SortTh><SortTh k="group" sort={sort} text>Group</SortTh><SortTh k="amount" sort={sort} className="r">Amount</SortTh><SortTh k="stage" sort={sort} text>Stage</SortTh></tr></thead>
               <tbody>
-                {d.clients.map((c) => (
+                {pClients.map((c) => (
                   <Fragment key={c.client}>
                     <tr {...toggleRow(ex, c.client, 'bg-slate-50/60')}>
                       <td colSpan={4}><Expander open={ex.has(c.client)} onClick={() => ex.toggle(c.client)}><span className="font-medium">{c.client || '—'}</span><span className="text-xs text-ink-3">({c.jobs.length})</span></Expander></td>
                       <td className="r font-semibold">{aed(c.total)}</td><td />
                     </tr>
-                    {ex.has(c.client) && c.jobs.map((j, i) => {
+                    {ex.has(c.client) && c.sorted.map((j) => {
+                      const i = c.jobs.indexOf(j)
                       const st = normStage(j.status)
                       const k = `${c.client}|${i}`, o = det.has(k)
                       return (
