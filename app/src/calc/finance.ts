@@ -250,6 +250,17 @@ const periodTest = (f: PvaF) => {
   }
 }
 
+/** Invoice Plan card filter (onplan / backlog / advance): keep only clients carrying that flag; group and total rows add up what is kept. */
+export function pvaByTag(full: PvaResult, tag: string): PvaResult {
+  if (tag === 'all') return full
+  const sum = <T extends { plan: number; actual: number; planCnt: number; actCnt: number }>(xs: T[]) =>
+    xs.reduce((t, x) => ({ plan: t.plan + x.plan, actual: t.actual + x.actual, planCnt: t.planCnt + x.planCnt, actCnt: t.actCnt + x.actCnt }), { plan: 0, actual: 0, planCnt: 0, actCnt: 0 })
+  const groups = full.groups
+    .map((g) => { const clients = g.clients.filter((c) => c.tags.has(tag)); return { ...g, ...sum(clients), clients } })
+    .filter((g) => g.clients.length)
+  return { ...full, groups, total: sum(groups) }
+}
+
 export function invoicePlan(invoices: Invoice[], f: PvaF) {
   const s = pvaShell()
   const t = periodTest(f)

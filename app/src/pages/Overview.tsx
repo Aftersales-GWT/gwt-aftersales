@@ -1,6 +1,7 @@
 import { AlertTriangle, ArrowRight, BarChart3, Ban, Banknote, CheckCheck, ChevronDown, ChevronRight, ClipboardList, Globe, HandCoins, Lightbulb, ListChecks, Mic, PhoneOff, Search, Target, Timer, Wallet } from 'lucide-react'
 import { Fragment, useMemo, useState } from 'react'
 import { OrderDetail } from '../components/OrderDetail'
+import { dashOrderVal } from '../lib/sortVals'
 import { BarCard, HBarList } from '../components/charts'
 import { Badge, Card, Empty, Field, FilterBar, GroupTag, Kpi, KpiGrid, Page, Select, TableWrap, CardLink, ExpandControls, SortTh, groupOptions, monthOptions, sortRows, toggleRow, useExpand, useSort, yearOptions } from '../components/ui'
 import { dashboard } from '../calc/misc'
@@ -34,11 +35,9 @@ export function Dashboard() {
   const k = d.kpi
   const monthly = d.monthly.map((m) => ({ month: MONTHS[m.m - 1], ...m }))
   // Orders by delay: sortable headings, rows open to show the order
-  const sort = useSort()
+  const sort = useSort('dashOrders')
   const det = useExpand()
-  const shown = useMemo(() => sortRows(d.orderRows, sort.s, (r, k) => ({
-    client: r.client, proj: r.proj, group: r.group, status: r.status, end: r.endDate, delay: delayDays(r), value: r.orderValTax,
-  } as Record<string, string | number | null>)[k]).slice(0, 25), [d.orderRows, sort.s])
+  const shown = useMemo(() => sortRows(d.orderRows, sort.s, dashOrderVal).slice(0, 25), [d.orderRows, sort.s])
 
   return (
     <Page title="Dashboard" subtitle={`Click a card to open its details · Invoicing, collections and orders${f.year !== 'all' ? ` · ${f.year}` : ''}${f.group !== 'all' ? ` · ${f.group}` : ''}`}>

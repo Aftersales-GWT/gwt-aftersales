@@ -7,6 +7,7 @@ import { aed, plural, shortDate } from '../lib/format'
 import type { Lead } from '../lib/types'
 import { useData } from '../store/data'
 import { usePageFilters } from '../store/filters'
+import { leadVal } from '../lib/sortVals'
 
 /** Stage colours: categorical slots in fixed order (Won / Lost use the reserved status colours). */
 const STAGE_COLOR: Record<string, string> = {
@@ -40,8 +41,8 @@ export function FieldTracker() {
   // List view: stage rows start open (`shut` holds the closed ones); a lead row opens to show its full text
   const shut = useExpand()
   const full = useExpand()
-  const sort = useSort()
-  const lv = (r: Lead, k: string) => ({ client: r.client, job: r.jobNum, scope: r.scope, planned: r.svPlanned, done: r.svCompleted, proposal: r.proposalDate, amount: r.amount, remarks: r.remarks } as Record<string, string | number | null>)[k]
+  const sort = useSort('tracker')
+  const lv = leadVal
   const boardStages = d.stages.filter((s) => !f.stages.length || f.stages.includes(s.key))
   const toggleStage = (s: string) => set({ stages: f.stages.includes(s) ? f.stages.filter((x) => x !== s) : [...f.stages, s] })
 

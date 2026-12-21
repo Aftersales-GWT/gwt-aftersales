@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import type { Order } from '../lib/types'
+import { highLightVal, lowLightVal, orderClientVal, orderVal } from '../lib/sortVals'
 import { OrderDetail } from '../components/OrderDetail'
 import { AlertOctagon, ChevronDown, ChevronRight, Lightbulb, ListTodo } from 'lucide-react'
 import { Fragment, useMemo } from 'react'
@@ -54,12 +54,8 @@ export function OrderStatus() {
   // An order row opens to show its full details
   const det = useExpand()
   // Headings sort clients (by their totals / first order) and the orders inside them
-  const sort = useSort()
-  const ov = (r: Order, k: string) => ({
-    proj: r.proj, group: r.group, status: r.status, sales: r.salesPerson, start: r.startDate, end: r.endDate, pct: r.complPct, delay: delayDays(r), value: r.orderValTax,
-  } as Record<string, string | number | null>)[k]
-  const clients = sortRows(d.clients, sort.s, (c, k) => (k === 'proj' ? c.client : k === 'value' ? c.total : sortRows(c.orders, sort.s, ov).map((r) => ov(r, k))[0]))
-    .map((c) => ({ ...c, sorted: sortRows(c.orders, sort.s, ov) }))
+  const sort = useSort('orders')
+  const clients = sortRows(d.clients, sort.s, orderClientVal(sort.s)).map((c) => ({ ...c, sorted: sortRows(c.orders, sort.s, orderVal) }))
 
   return (
     <Page title="Order Status" subtitle="Number and value of orders by status. Click a card to show those orders below.">
@@ -153,14 +149,10 @@ export function SiteReport() {
   const { lowLights, highLights, status } = useData()
   const [f, set, reset] = usePageFilters('site')
   const d = useMemo(() => siteReport(lowLights, highLights, f), [lowLights, highLights, f])
-  const sort = useSort()
-  const hsort = useSort()
-  const RISK: Record<string, number> = { high: 3, medium: 2, low: 1 }
-  const sd = (x: string) => (/^\d{4}-\d{2}-\d{2}$/.test(x) ? x : null)
-  const ll = sortRows(d.ll, sort.s, (r, k) => ({
-    project: r.project, date: sd(r.date), desc: r.desc, risk: RISK[(r.risk || '').toLowerCase()] ?? null, solution: r.solution, closed: sd(r.solDate), status: r.status,
-  } as Record<string, string | number | null>)[k])
-  const hl = sortRows(d.hl, hsort.s, (r, k) => ({ project: r.project, date: sd(r.date), desc: r.desc } as Record<string, string | null>)[k])
+  const sort = useSort('siteLow')
+  const hsort = useSort('siteHigh')
+  const ll = sortRows(d.ll, sort.s, lowLightVal)
+  const hl = sortRows(d.hl, hsort.s, highLightVal)
   // Click a row: show only that project (low lights, high lights and cards); click again to clear
   const projRow = (p: string) => {
     const name = p.trim(), on = !!name && f.project === name

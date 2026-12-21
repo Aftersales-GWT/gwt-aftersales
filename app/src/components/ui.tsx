@@ -2,6 +2,7 @@ import clsx from 'clsx'
 import { AlertOctagon, AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, CheckCircle2, ChevronDown, ChevronRight, Clock, Inbox, RotateCcw, type LucideIcon } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { GROUPS, MONTHS, groupColor } from '../lib/constants'
+import { useSortStore, type SortState } from '../store/sorts'
 
 /* ── Layout ─────────────────────────────────────────────────────────── */
 export function Page({ title, subtitle, actions, children }: { title: string; subtitle?: ReactNode; actions?: ReactNode; children: ReactNode }) {
@@ -289,29 +290,24 @@ export function CardLink({ onClick, children }: { onClick: () => void; children:
 
 /* ── Sortable column headers ─────────────────────────────────────────
    Click a heading: sort by it; click again: reverse; a third time: back to the table's own order. */
-export type SortState = { key: string; dir: 'asc' | 'desc' } | null
+export type { SortState } from '../store/sorts'
+export { sortRows } from '../lib/sortVals'
 export type Sorter = { s: SortState; toggle: (key: string, first?: 'asc' | 'desc') => void; clear: () => void }
-type SortVal = string | number | null | undefined
 
-export function useSort(): Sorter {
-  const [s, setS] = useState<SortState>(null)
+const nextSort = (p: SortState, key: string, first: 'asc' | 'desc'): SortState =>
+  !p || p.key !== key ? { key, dir: first } : p.dir === first ? { key, dir: first === 'asc' ? 'desc' : 'asc' } : null
+
+/** Column sort. With an id the sort is kept in the shared store, so it survives page changes and the PPT export follows it. */
+export function useSort(id?: string): Sorter {
+  const [local, setLocal] = useState<SortState>(null)
+  const stored = useSortStore((st) => (id ? st.sorts[id] ?? null : null))
+  const put = useSortStore((st) => st.put)
+  const s = id ? stored : local
   return {
     s,
-    toggle: (key, first = 'desc') => setS((p) => (!p || p.key !== key ? { key, dir: first } : p.dir === first ? { key, dir: first === 'asc' ? 'desc' : 'asc' } : null)),
-    clear: () => setS(null),
+    toggle: (key, first = 'desc') => (id ? put(id, nextSort(s, key, first)) : setLocal((p) => nextSort(p, key, first))),
+    clear: () => (id ? put(id, null) : setLocal(null)),
   }
-}
-
-/** Sort a copy of `rows` by the active column; blanks always go last. */
-export function sortRows<T>(rows: T[], s: SortState, get: (r: T, key: string) => SortVal): T[] {
-  if (!s) return rows
-  const m = s.dir === 'asc' ? 1 : -1
-  return [...rows].sort((a, b) => {
-    const x = get(a, s.key), y = get(b, s.key)
-    const ex = x === null || x === undefined || x === '', ey = y === null || y === undefined || y === ''
-    if (ex || ey) return ex === ey ? 0 : ex ? 1 : -1
-    return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true })) * m
-  })
 }
 
 /** A table heading you click to sort. Text columns start A→Z, number and date columns start highest / latest first. */

@@ -8,6 +8,7 @@ import { aed, date, money, pct, plural } from '../lib/format'
 import { trackPatch, useGo, useSalesYears } from '../lib/hooks'
 import { useData } from '../store/data'
 import { usePageFilters } from '../store/filters'
+import { historyVal, jobVal, salesClientVal, salesGroupVal } from '../lib/sortVals'
 
 const groupSeries = (groups: readonly string[]) => groups.map((g) => ({ key: g, label: g, color: groupColor(g) }))
 
@@ -25,9 +26,8 @@ export function SalesOverview() {
     return { ...r, label: `${MONTHS[+m - 1]} ${y.slice(2)}` }
   })
   const series = groupSeries(d.groups)
-  const sort = useSort()
-  const table = sortRows(d.table, sort.s, (g, k) => (k === 'name' ? g.group : k === 'pct' ? (g.invPlan ? g.invRaised / g.invPlan : null) : ({ received: g.received, orderVal: g.orderVal, invPlan: g.invPlan, avgMonthly: g.avgMonthly, invRaised: g.invRaised } as Record<string, string | number | null>)[k]))
-    .map((g) => ({ ...g, clients: sortRows(g.clients, sort.s, (c, k) => ({ name: c.client, received: c.count, orderVal: c.value } as Record<string, string | number | null>)[k] ?? null) }))
+  const sort = useSort('salesOverview')
+  const table = sortRows(d.table, sort.s, salesGroupVal).map((g) => ({ ...g, clients: sortRows(g.clients, sort.s, salesClientVal) }))
 
   return (
     <Page title="Sales Overview" subtitle="Orders received by Sales Year; invoice plan and invoices raised by Invoice Plan Date">
@@ -98,10 +98,9 @@ export function SalesHistory() {
   const d = useMemo(() => salesHistory(orders, invoices, f.group), [orders, invoices, f.group])
   const go = useGo()
   const ex = useExpand()
-  const sort = useSort()
-  const yv = (ys: { count: number; value: number; invoiced: number }[], k: string) => { const [i, f2] = k.split(':'); return ys[+i]?.[f2 as 'count' | 'value' | 'invoiced'] ?? null }
-  const histRows = sortRows(d.rows, sort.s, (g, k) => (k === 'name' ? g.group : yv(g.years, k)))
-    .map((g) => ({ ...g, clients: sortRows(g.clients, sort.s, (c, k) => (k === 'name' ? c.client : yv(c.years, k))) }))
+  const sort = useSort('salesHistory')
+  const histRows = sortRows(d.rows, sort.s, (g, k) => historyVal(g.group, g.years, k))
+    .map((g) => ({ ...g, clients: sortRows(g.clients, sort.s, (c, k) => historyVal(c.client, c.years, k)) }))
   const chart = d.years.map((y, i) => {
     const row: Record<string, string | number> = { year: String(y) }
     d.rows.forEach((r) => (row[r.group] = r.years[i].value))
@@ -163,8 +162,8 @@ export function OrderPipeline() {
   // A job row opens to show the whole lead; site-visit leads can also open in Field Tracker
   const det = useExpand()
   const go = useGo()
-  const sort = useSort()
-  const jv = (j: (typeof d.rows)[number], k: string) => ({ job: j.jobNum, date: j.date, scope: j.scope, group: j.group, amount: j.amount, stage: normStage(j.status) } as Record<string, string | number | null>)[k]
+  const sort = useSort('pipeline')
+  const jv = (j: (typeof d.rows)[number], k: string) => jobVal(j, k, normStage)
   const pClients = sortRows(d.clients, sort.s, (c, k) => (k === 'job' ? c.client : k === 'amount' ? c.total : jv(sortRows(c.jobs, sort.s, jv)[0], k)))
     .map((c) => ({ ...c, sorted: sortRows(c.jobs, sort.s, jv) }))
   const closed = d.byStage.Won.count + d.byStage.Lost.count

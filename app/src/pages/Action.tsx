@@ -3,7 +3,7 @@ import { CalendarClock, ChevronDown, ChevronRight, Coins, FileWarning, Hash, Wal
 import { Fragment, useMemo, useState, type ReactNode } from 'react'
 import { Badge, Card, Empty, ExpandControls, Expander, Field, FilterBar, Flow, FlowArrow, FlowCard, FlowSplit, StatusDot, GroupTag, Kpi, KpiGrid, Page, PickChip, Segmented, Select, TableWrap, Toggle, groupOptions, monthOptions, linkRow, sortRows, SortTh, toggleRow, useExpand, useSort, yearOptions, type Opt, type Tone } from '../components/ui'
 import {
-  cashInflow, contractValue, invoiceFlow, paymentFlow, groupTree, invState, invTrackDate, invoiceTracking, paymentTracking, renewals, splitTill, type CashEntry, type InvState,
+  cashInflow, contractValue, invoiceFlow, paymentFlow, groupTree, invState, invTrackDate, invoiceTracking, paymentTracking, renewals, splitTill, cashFocus, type CashEntry, type InvState,
 } from '../calc/action'
 import { GROUPS } from '../lib/constants'
 import { daysUntil } from '../lib/dates'
@@ -11,6 +11,7 @@ import { aed, compact, date, pct, plural } from '../lib/format'
 import { ACTUAL, PLAN } from './Overview'
 import { useContractYears, useGo, useInvoiceYears } from '../lib/hooks'
 import { InvoiceDetail } from '../components/InvoiceDetail'
+import { INV_COL_VALS, PAY_COL_VALS, aggVal, cashVal, renewalVal, type SortVal } from '../lib/sortVals'
 import type { Invoice, Order } from '../lib/types'
 import { useData } from '../store/data'
 import { usePageFilters, type TrackFilter } from '../store/filters'
@@ -77,10 +78,8 @@ function urgency(d: string | null): { tone: Tone; text: string } | null {
 
 function RenewalTable({ rows: all }: { rows: Order[] }) {
   const go = useGo()
-  const sort = useSort()
-  const rows = useMemo(() => sortRows(all, sort.s, (r, k) => ({
-    client: r.client, proj: r.proj, group: r.group, start: r.startDate, end: r.endDate, value: contractValue(r), status: r.status,
-  } as Record<string, SortVal>)[k]), [all, sort.s])
+  const sort = useSort('renewals')
+  const rows = useMemo(() => sortRows(all, sort.s, (r, k) => renewalVal(r, k, contractValue)), [all, sort.s])
   if (!rows.length) return <Empty title="No contracts" />
   return (
     <TableWrap max={620}>
@@ -146,19 +145,11 @@ export function Renewals() {
 
 /* ── Group → client → item tree used by invoice and payment tracking ── */
 interface Col<T> { head: string; cell: (r: T) => ReactNode; r?: boolean; sum?: (rows: T[]) => ReactNode; /** sort value */ v?: (r: T) => SortVal }
-type SortVal = string | number | null | undefined
-/** Group / client sort value: amounts add up, dates and text take the earliest. */
-function aggVal<T>(rows: T[], v?: (r: T) => SortVal): SortVal {
-  if (!v) return null
-  const vs = rows.map(v).filter((x) => x !== null && x !== undefined && x !== '')
-  if (!vs.length) return null
-  return typeof vs[0] === 'number' ? (vs as number[]).reduce((a, b) => a + b, 0) : (vs as string[]).sort()[0]
-}
 
-function TreeTable<T extends Invoice>({ rows, cols, label }: { rows: T[]; cols: Col<T>[]; label: (r: T) => ReactNode }) {
+function TreeTable<T extends Invoice>({ rows, cols, label, sortId }: { rows: T[]; cols: Col<T>[]; label: (r: T) => ReactNode; sortId: string }) {
   const ex = useExpand()
   const det = useExpand()
-  const sort = useSort()
+  const sort = useSort(sortId)
   // Headings sort groups, clients inside them and the invoices inside those
   const tree = useMemo(() => {
     const at = (k: string) => (k === 'label' ? undefined : cols[+k]?.v)
@@ -229,13 +220,14 @@ const INV_STATE: Record<InvState, { tone: Tone; label: string }> = {
 }
 const gap = (r: Invoice) => Math.max(0, r.invPlan - r.invAmt)
 const invCols: Col<Invoice>[] = [
-  { head: 'Plan date', cell: (r) => date(r.invPlanDate), v: (r) => r.invPlanDate },
-  { head: 'Planned', r: true, cell: (r) => aed(r.invPlan), sum: sumAed((r) => r.invPlan), v: (r) => r.invPlan },
-  { head: 'Invoice date', cell: (r) => date(r.invDate), v: (r) => r.invDate },
-  { head: 'Invoiced', r: true, cell: (r) => aed(r.invAmt), sum: sumAed((r) => r.invAmt), v: (r) => r.invAmt },
-  { head: 'Gap', r: true, cell: (r) => aed(gap(r)), sum: sumAed(gap), v: gap },
-  { head: 'Status', cell: (r) => { const s = INV_STATE[invState(r)]; return <Badge tone={s.tone}>{s.label}</Badge> }, v: (r) => INV_STATE[invState(r)].label },
+  { head: 'Plan date', cell: (r) => date(r.invPlanDate), },
+  { head: 'Planned', r: true, cell: (r) => aed(r.invPlan), sum: sumAed((r) => r.invPlan), },
+  { head: 'Invoice date', cell: (r) => date(r.invDate), },
+  { head: 'Invoiced', r: true, cell: (r) => aed(r.invAmt), sum: sumAed((r) => r.invAmt), },
+  { head: 'Gap', r: true, cell: (r) => aed(gap(r)), sum: sumAed(gap), },
+  { head: 'Status', cell: (r) => { const s = INV_STATE[invState(r)]; return <Badge tone={s.tone}>{s.label}</Badge> }, },
 ]
+invCols.forEach((c, i) => (c.v = INV_COL_VALS[i]))
 
 export function InvoiceTracking() {
   const invoices = useData((s) => s.invoices)
@@ -267,10 +259,10 @@ export function InvoiceTracking() {
       <Card pad={!!split}>
         {split ? (
           <div className="space-y-6">
-            <Section title="Selected month" count={split.current.length} total={`Gap ${aed(tot(split.current, gap))}`} tone="info"><TreeTable rows={split.current} cols={invCols} label={(r) => r.inv || r.project || '—'} /></Section>
-            <Section title="Overdue — planned before selected month" count={split.before.length} total={`Gap ${aed(tot(split.before, gap))}`} tone="warning"><TreeTable rows={split.before} cols={invCols} label={(r) => r.inv || r.project || '—'} /></Section>
+            <Section title="Selected month" count={split.current.length} total={`Gap ${aed(tot(split.current, gap))}`} tone="info"><TreeTable rows={split.current} cols={invCols} label={(r) => r.inv || r.project || '—'} sortId="invoiceTracking" /></Section>
+            <Section title="Overdue — planned before selected month" count={split.before.length} total={`Gap ${aed(tot(split.before, gap))}`} tone="warning"><TreeTable rows={split.before} cols={invCols} label={(r) => r.inv || r.project || '—'} sortId="invoiceTracking" /></Section>
           </div>
-        ) : rows.length ? <TreeTable rows={rows} cols={invCols} label={(r) => r.inv || r.project || '—'} /> : <Empty title="No invoice items match the current filter" hint="Try changing the Year, Month or Status filter." />}
+        ) : rows.length ? <TreeTable rows={rows} cols={invCols} label={(r) => r.inv || r.project || '—'} sortId="invoiceTracking" /> : <Empty title="No invoice items match the current filter" hint="Try changing the Year, Month or Status filter." />}
       </Card>
     </Page>
   )
@@ -295,6 +287,7 @@ const payCols: Col<Invoice>[] = [
   { head: 'Outstanding', r: true, cell: (r) => aed(r.payDue), sum: sumAed((r) => r.payDue), v: (r) => r.payDue },
   { head: 'Status', cell: ageBadge, v: (r) => r.status },
 ]
+payCols.forEach((c, i) => (c.v = PAY_COL_VALS[i]))
 
 export function PaymentTracking() {
   const invoices = useData((s) => s.invoices)
@@ -331,10 +324,10 @@ export function PaymentTracking() {
       <Card pad={!!split}>
         {split ? (
           <div className="space-y-6">
-            <Section title="Selected month" count={split.current.length} total={`Outstanding ${aed(tot(split.current, (r) => r.payDue))}`} tone="info"><TreeTable rows={split.current} cols={payCols} label={(r) => r.inv || '—'} /></Section>
-            <Section title="From before selected month" count={split.before.length} total={`Outstanding ${aed(tot(split.before, (r) => r.payDue))}`} tone="critical"><TreeTable rows={split.before} cols={payCols} label={(r) => r.inv || '—'} /></Section>
+            <Section title="Selected month" count={split.current.length} total={`Outstanding ${aed(tot(split.current, (r) => r.payDue))}`} tone="info"><TreeTable rows={split.current} cols={payCols} label={(r) => r.inv || '—'} sortId="paymentTracking" /></Section>
+            <Section title="From before selected month" count={split.before.length} total={`Outstanding ${aed(tot(split.before, (r) => r.payDue))}`} tone="critical"><TreeTable rows={split.before} cols={payCols} label={(r) => r.inv || '—'} sortId="paymentTracking" /></Section>
           </div>
-        ) : rows.length ? <TreeTable rows={rows} cols={payCols} label={(r) => r.inv || '—'} /> : <Empty title="No payment items match the current filter" hint="Try changing the Year, Month or Status filter." />}
+        ) : rows.length ? <TreeTable rows={rows} cols={payCols} label={(r) => r.inv || '—'} sortId="paymentTracking" /> : <Empty title="No payment items match the current filter" hint="Try changing the Year, Month or Status filter." />}
       </Card>
     </Page>
   )
@@ -357,21 +350,9 @@ export function CashInflow() {
     )
   }
   // Card filter: keep groups/clients with money in that bucket (hidden ones have 0 there, so the column still adds up)
-  const bucket = (n: { overdue: number; overdueF: number; cols: number[]; colsF: number[] }) => {
-    const add = (a: number[], from: number, to?: number) => a.slice(from, to).reduce((x, y) => x + y, 0)
-    if (f.focus === 'overdue') return n.overdue + n.overdueF > 0
-    if (f.focus === 'month') return add(n.cols, 0, 4) + add(n.colsF, 0, 4) > 0
-    if (f.focus === 'next') return add(n.cols, 4) + add(n.colsF, 4) > 0
-    return true
-  }
-  const sort = useSort()
-  // Sort value of a group / client / invoice line for the heading clicked
-  const amt = (n: { overdue: number; overdueF: number; cols: number[]; colsF: number[]; sum: number }, k: string) =>
-    k === 'overdue' ? n.overdue + n.overdueF : k === 'total' ? n.sum : n.cols[+k.slice(1)] + n.colsF[+k.slice(1)]
-  const tree = sortRows(d.tree.filter(bucket), sort.s, (g, k) => (k === 'label' ? g.key : amt(g, k))).map((g) => ({
-    ...g,
-    clients: sortRows(g.clients.filter(bucket), sort.s, (c, k) => (k === 'label' ? c.key : amt(c, k))),
-  }))
+  const bucket = cashFocus(f.focus)
+  const sort = useSort('cashInflow')
+  const tree = sortRows(d.tree.filter(bucket), sort.s, cashVal).map((g) => ({ ...g, clients: sortRows(g.clients.filter(bucket), sort.s, cashVal) }))
   const entryVal = (e: CashEntry, k: string): SortVal =>
     k === 'label' ? e.inv : k === 'total' ? e.amt : k === 'overdue' ? (e.bucket === 'overdue' ? e.amt : null) : e.bucket === +k.slice(1) ? e.amt : null
   const focus = (k: string) => ({ selected: f.focus === k, onClick: () => set({ focus: f.focus === k ? 'all' : k }) })

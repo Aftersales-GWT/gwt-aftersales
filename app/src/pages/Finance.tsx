@@ -3,7 +3,7 @@ import { AlarmClock, ArrowDownRight, ArrowRight, ArrowUpRight, CalendarCheck2, C
 import { Fragment, useMemo } from 'react'
 import { BarCard, HBarList, Sparkline } from '../components/charts'
 import { Badge, Card, Empty, ExpandControls, Expander, Field, FilterBar, GroupChips, GroupTag, Kpi, KpiGrid, Page, Segmented, Select, TableWrap, Toggle, SortTh, groupOptions, linkRow, monthOptions, sortRows, toggleRow, useExpand, useSort, yearOptions, type Tone } from '../components/ui'
-import { AGING_BUCKETS, arRecovery, invoicePlan, latePayers, paymentTarget, rcOverview, type PvaResult, type Trend } from '../calc/finance'
+import { AGING_BUCKETS, arRecovery, pvaByTag, invoicePlan, latePayers, paymentTarget, rcOverview, type PvaResult, type Trend } from '../calc/finance'
 import { MONTHS, groupColor, hasText } from '../lib/constants'
 import { aed, date, money, pct, plural } from '../lib/format'
 import { trackPatch, useGo, useInvoiceYears } from '../lib/hooks'
@@ -11,6 +11,7 @@ import { useData } from '../store/data'
 import { usePageFilters } from '../store/filters'
 import { ACTUAL, AGING_RAMP, PLAN } from './Overview'
 import { InvoiceDetail } from '../components/InvoiceDetail'
+import { arClientVal, arRowVal, lateVal, pvaVal, rcVal } from '../lib/sortVals'
 
 /* ── R&C overview ───────────────────────────────────────────────────── */
 export function RcOverview() {
@@ -22,9 +23,7 @@ export function RcOverview() {
   const yr = f.year
   const ex = useExpand()
   const t = d.total
-  const sort = useSort()
-  type RcLine = { name: string; invRaised: number; payColl: number; balance: number; payDue: number; notDue: number; maxDaysOD: number }
-  const rcVal = (x: RcLine, k: string) => (k === 'name' ? x.name : x[k as Exclude<keyof RcLine, 'name'>])
+  const sort = useSort('rc')
   const groups = sortRows(d.groups, sort.s, rcVal).map((g) => ({ ...g, clients: sortRows(g.clients, sort.s, rcVal) }))
 
   return (
@@ -88,12 +87,8 @@ export function ArRecovery() {
   const unfiltered = f.status === 'all' && f.aging === 'all' && f.grade === 'all' && !f.notesOnly && !f.client
   const ex = useExpand()
   const det = useExpand()
-  const sort = useSort()
-  const arClients = sortRows(d.clients, sort.s, (c, k) => ({
-    client: c.client, grade: c.grade === '–' ? null : c.grade, invoiced: c.rows.reduce((a, r) => a + r.invAmt, 0), total: c.total, days: c.maxDays,
-  } as Record<string, string | number | null>)[k]).map((c) => ({ ...c, sorted: sortRows(c.rows, sort.s, (r, k) => ({
-    client: r.inv, invDate: r.invDate, dueDate: r.payDueDate, invoiced: r.invAmt, total: r.payDue, days: r.daysOD,
-  } as Record<string, string | number | null>)[k]) }))
+  const sort = useSort('ar')
+  const arClients = sortRows(d.clients, sort.s, arClientVal).map((c) => ({ ...c, sorted: sortRows(c.rows, sort.s, arRowVal) }))
   const k = d.kpi
 
   return (
@@ -186,10 +181,8 @@ export function LatePayers() {
   const [f, set, reset] = usePageFilters('late')
   const d = useMemo(() => latePayers(late, f), [late, f])
   const go = useGo()
-  const sort = useSort()
-  const lateClients = sortRows(d.clients, sort.s, (c, k) => ({
-    name: c.name, group: c.group, count: c.count, avg: c.avg, max: c.max, risk: c.avg, trend: c.trend, total: c.total,
-  } as Record<string, string | number>)[k])
+  const sort = useSort('late')
+  const lateClients = sortRows(d.clients, sort.s, lateVal)
   return (
     <Page title="Late Payers" subtitle="Derived live from invoices paid after their Payment Due Date">
       <FilterBar onReset={reset}>
@@ -258,22 +251,12 @@ function flash(id: string) {
   el.scrollIntoView({ behavior: 'smooth', block: 'center' })
   el.animate([{ background: '#e6f4fa' }, { background: '#e6f4fa' }, { background: 'transparent' }], { duration: 1800 })
 }
-function PvaTable({ d: full, planLabel, actLabel, tagBadges, tag = 'all', openClient, openHint }: { d: PvaResult; planLabel: string; actLabel: string; tagBadges: (tags: Set<string>) => React.ReactNode; tag?: string; openClient: (client: string, group: string) => void; openHint: string }) {
+function PvaTable({ d: full, planLabel, actLabel, tagBadges, tag = 'all', openClient, openHint, sortId }: { d: PvaResult; planLabel: string; actLabel: string; tagBadges: (tags: Set<string>) => React.ReactNode; tag?: string; openClient: (client: string, group: string) => void; openHint: string; sortId: string }) {
   const ex = useExpand()
   // A timing card keeps only clients carrying that flag; group and total rows add up what is shown
-  const d = useMemo<PvaResult>(() => {
-    if (tag === 'all') return full
-    const sum = <T extends { plan: number; actual: number; planCnt: number; actCnt: number }>(xs: T[]) =>
-      xs.reduce((t, x) => ({ plan: t.plan + x.plan, actual: t.actual + x.actual, planCnt: t.planCnt + x.planCnt, actCnt: t.actCnt + x.actCnt }), { plan: 0, actual: 0, planCnt: 0, actCnt: 0 })
-    const groups = full.groups
-      .map((g) => { const clients = g.clients.filter((c) => c.tags.has(tag)); return { ...g, ...sum(clients), clients } })
-      .filter((g) => g.clients.length)
-    return { ...full, groups, total: sum(groups) }
-  }, [full, tag])
-  const sort = useSort()
-  type PvaLine = { plan: number; actual: number; planCnt: number; actCnt: number }
-  const pv = (x: PvaLine, k: string) => (k === 'var' ? x.actual - x.plan : k === 'ach' ? (x.plan ? x.actual / x.plan : null) : x[k as keyof PvaLine])
-  const groups = sortRows(d.groups, sort.s, (g, k) => (k === 'name' ? g.group : pv(g, k))).map((g) => ({ ...g, clients: sortRows(g.clients, sort.s, (c, k) => (k === 'name' ? c.client : pv(c, k))) }))
+  const d = useMemo<PvaResult>(() => pvaByTag(full, tag), [full, tag])
+  const sort = useSort(sortId)
+  const groups = sortRows(d.groups, sort.s, (g, k) => pvaVal(g, k, g.group)).map((g) => ({ ...g, clients: sortRows(g.clients, sort.s, (c, k) => pvaVal(c, k, c.client)) }))
   if (!d.groups.length) return <Empty title="No data for this selection" />
   return (
     <>
@@ -349,7 +332,7 @@ export function InvoicePlan() {
       </KpiGrid>
       {f.chart && <BarCard title="By month" subtitle="Click a month to filter" data={d.months.map((m) => ({ month: MONTHS[m.m - 1], m: m.m, plan: m.plan, actual: m.actual }))} xKey="month" xLabel="Month" series={[{ key: 'plan', label: 'Planned', color: PLAN }, { key: 'actual', label: 'Invoiced', color: ACTUAL }]} fmt={aed} {...monthPick(f, set)} />}
       <Card title="By group and client" subtitle="Client rows show plan months → invoice months · click a client to see their invoices" pad={false}>
-        <PvaTable d={d} tag={f.tag} planLabel="Planned" actLabel="Invoiced" openHint="Open Invoice Tracking"
+        <PvaTable d={d} tag={f.tag} sortId="invPlan" planLabel="Planned" actLabel="Invoiced" openHint="Open Invoice Tracking"
           openClient={(c, g) => go('invoiceTracking', trackPatch({ grp: g, year: f.year, month: f.month, till: f.till, status: 'all', client: c }), '/finance/invoices')} tagBadges={(t) => (
           <div className="flex flex-wrap gap-1">
             {t.has('backlog') && <Badge tone="warning">Backlog</Badge>}
@@ -380,7 +363,7 @@ export function PaymentTarget() {
       </KpiGrid>
       {f.chart && <BarCard title="By month" subtitle="Click a month to filter" data={d.months.map((m) => ({ month: MONTHS[m.m - 1], m: m.m, plan: m.plan, actual: m.actual }))} xKey="month" xLabel="Month" series={[{ key: 'plan', label: 'Target', color: PLAN }, { key: 'actual', label: 'Collected', color: ACTUAL }]} fmt={aed} {...monthPick(f, set)} />}
       <Card title="By group and client" subtitle="Client rows show due months → payment months · click a client to see their invoices" pad={false}>
-        <PvaTable d={d} planLabel="Target" actLabel="Collected" openHint="Open Payment Tracking"
+        <PvaTable d={d} sortId="payTarget" planLabel="Target" actLabel="Collected" openHint="Open Payment Tracking"
           openClient={(c, g) => open('all', { grp: g, client: c })} tagBadges={(t) => t.has('early') ? <Badge tone="good">Paid early</Badge> : null} />
       </Card>
     </Page>

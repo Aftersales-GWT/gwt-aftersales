@@ -146,6 +146,15 @@ export function cashColumns(): CashCol[] {
 }
 
 export interface CashAmounts { overdue: number; overdueF: number; cols: number[]; colsF: number[] }
+/** Cash Inflow card filter: keep groups / clients with money in that bucket (the first four columns are this month's weeks). */
+export const cashFocus = (focus: string) => (n: { overdue: number; overdueF: number; cols: number[]; colsF: number[] }) => {
+  const add = (a: number[], from: number, to?: number) => a.slice(from, to).reduce((x, y) => x + y, 0)
+  if (focus === 'overdue') return n.overdue + n.overdueF > 0
+  if (focus === 'month') return add(n.cols, 0, 4) + add(n.colsF, 0, 4) > 0
+  if (focus === 'next') return add(n.cols, 4) + add(n.colsF, 4) > 0
+  return true
+}
+
 export interface CashEntry { inv: string; date: ISODate; amt: number; forecast: boolean; bucket: number | 'overdue' | -1; row: Invoice }
 const blank = (n: number): CashAmounts => ({ overdue: 0, overdueF: 0, cols: Array(n).fill(0), colsF: Array(n).fill(0) })
 
