@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { AlertOctagon, Lightbulb, ListTodo } from 'lucide-react'
+import { AlertOctagon, ChevronDown, ChevronRight, Lightbulb, ListTodo } from 'lucide-react'
 import { Fragment, useMemo } from 'react'
 import { Badge, Card, Empty, ExpandControls, Expander, Field, Flow, FlowArrow, FlowCard, FilterBar, GroupChips, GroupTag, Kpi, KpiGrid, Page, Progress, Segmented, Select, TableWrap, Toggle, ROW_CLICK, monthOptions, toggleRow, useExpand, type Tone } from '../components/ui'
 import { siteReport, isSiteDone } from '../calc/misc'
@@ -49,6 +49,8 @@ export function OrderStatus() {
   const auto = d.clients.length <= 3
   const open = (k: string) => ex.has(k) !== auto
   const keys = d.clients.map((c) => c.client)
+  // An order row opens to show its full details
+  const det = useExpand()
 
   return (
     <Page title="Order Status" subtitle="Number and value of orders by status. Click a card to show those orders below.">
@@ -76,7 +78,7 @@ export function OrderStatus() {
         title={`${plural(d.rows.length, 'order')} · ${plural(d.clients.length, 'client')}`}
         subtitle={`${d.inProgress} in progress · ${d.inPayment} in payment`}
         pad={false}
-        right={<ExpandControls onExpand={() => (auto ? ex.clear() : ex.setAll(keys))} onCollapse={() => (auto ? ex.setAll(keys) : ex.clear())} />}
+        right={<ExpandControls onExpand={() => (auto ? ex.clear() : ex.setAll(keys))} onCollapse={() => { det.clear(); if (auto) ex.setAll(keys); else ex.clear() }} />}
       >
         {d.clients.length ? (
           <TableWrap max={720}>
@@ -91,12 +93,13 @@ export function OrderStatus() {
                     </tr>
                     {open(c.client) && c.orders.map((r, i) => {
                       const dd = delayDays(r)
+                      const k = `${c.client}|${i}`, o = det.has(k)
                       return (
                         <Fragment key={i}>
-                          <tr>
+                          <tr {...toggleRow(det, k, o ? 'bg-brand-50/40' : undefined)} title={o ? 'Hide details' : 'Show details'}>
                             <td className="pl-12">
-                              <div className="font-medium text-ink-2">{r.proj || '—'}</div>
-                              {r.desc && <div className="max-w-md truncate text-xs text-ink-3" title={r.desc}>{r.desc}</div>}
+                              <div className="flex items-center gap-1.5 font-medium text-ink-2">{o ? <ChevronDown className="size-3.5 shrink-0 text-ink-4" /> : <ChevronRight className="size-3.5 shrink-0 text-ink-4" />}{r.proj || '—'}</div>
+                              {r.desc && <div className={clsx('max-w-md pl-5 text-xs text-ink-3', !o && 'truncate')} title={o ? undefined : r.desc}>{r.desc}</div>}
                             </td>
                             <td><GroupTag group={r.group} /></td>
                             <td><Badge tone={statusTone(r.status)} icon={false}>{r.status.trim() || '—'}</Badge></td>
@@ -107,6 +110,28 @@ export function OrderStatus() {
                             <td className="r">{dd !== null && dd > 0 ? <Badge tone={dd > 60 ? 'critical' : dd > 14 ? 'serious' : 'warning'}>{dd}d</Badge> : <span className="text-ink-4">—</span>}</td>
                             <td className="r">{money(r.orderValTax)}</td>
                           </tr>
+                          {o && (
+                            <tr className="bg-brand-50/40">
+                              <td colSpan={9} className="pl-17">
+                                <dl className="grid grid-cols-2 gap-x-6 gap-y-1 py-1 text-xs sm:grid-cols-4">
+                                  {([
+                                    ['Client', r.client || '—'],
+                                    ['Sales year', r.salesYear || '—'],
+                                    ['Priority', r.priority || '—'],
+                                    ['Sales person', r.salesPerson || '—'],
+                                    ['Start', date(r.startDate)],
+                                    ['End', date(r.endDate)],
+                                    ['Expected completion', date(r.expComplDate)],
+                                    ['Actual completion', date(r.actComplDate)],
+                                    ['Order value (excl. tax)', money(r.orderVal)],
+                                    ['Order value (incl. tax)', money(r.orderValTax)],
+                                    ['Completion', `${r.complPct}%`],
+                                    ['Delay', dd !== null && dd > 0 ? `${dd} days late` : '—'],
+                                  ] as const).map(([l, v]) => <div key={l}><dt className="text-ink-3">{l}</dt><dd className="font-medium text-ink-2">{v}</dd></div>)}
+                                </dl>
+                              </td>
+                            </tr>
+                          )}
                           {hasText(r.challenges) && (
                             <tr><td colSpan={9} className="pl-12"><div className="rounded-md bg-orange-50 px-3 py-1.5 text-xs text-orange-900"><span className="font-semibold">Challenge: </span>{r.challenges}</div></td></tr>
                           )}
