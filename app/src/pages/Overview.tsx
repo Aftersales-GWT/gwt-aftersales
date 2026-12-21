@@ -24,7 +24,7 @@ export function Dashboard() {
   const navigate = useNavigate()
   const setPage = useFilterStore((st) => st.set)
   const go = <K extends PageKey>(page: K, patch: Partial<Filters[K]>, path: string) => { setPage(page, patch); navigate(path) }
-  const track = { grp: f.group, year: f.year, month: f.month, till: false, range: 'all' as const }
+  const track = { grp: f.group, year: f.year, month: f.month, till: false, range: 'all' as const, timing: 'all' as const, targeted: false }
   const d = useMemo(() => dashboard(invoices, orders, f), [invoices, orders, f])
   const k = d.kpi
   const monthly = d.monthly.map((m) => ({ month: MONTHS[m.m - 1], ...m }))

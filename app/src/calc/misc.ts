@@ -195,6 +195,8 @@ export function fieldTracker(leads: Lead[], f: Filters['tracker']) {
     if (!inPeriod(r)) return false
     if (f.month !== 'all') { const m = monthOf(ref(r)); if (!m || m !== +f.month) return false }
     if (f.stages.length && !f.stages.includes(effStage(r))) return false
+    // Card filter: rows whose Visit planned / Visit done / Report / Proposal date falls in the period
+    if (f.dateField && !inR(r[f.dateField as 'svPlanned' | 'svCompleted' | 'reportDate' | 'proposalDate'])) return false
     return true
   })
   const stages = TRACKER_STAGES.map((s) => {

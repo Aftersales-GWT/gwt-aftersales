@@ -23,6 +23,8 @@ const RANGES: Opt[] = [
   { value: '365', label: 'Next 12 months' },
 ]
 
+const TIMING_LABEL: Record<TrackFilter['timing'], string> = { all: '', ontime: 'On time', delayed: 'Delayed', overdue: 'Overdue', upcoming: 'Upcoming' }
+
 /** Year/Month and Range both narrow by date, so picking one clears the other. */
 function TrackFilters({ f, set, reset, years, groups, statusLabels, rangeLabel }: { f: TrackFilter; set: (p: Partial<TrackFilter>) => void; reset: () => void; years: number[]; groups: Opt[]; statusLabels: [string, string]; rangeLabel: string }) {
   return (
@@ -35,6 +37,13 @@ function TrackFilters({ f, set, reset, years, groups, statusLabels, rangeLabel }
       <Field label=" "><Toggle checked={f.till} disabled={f.month === 'all'} onChange={(v) => set({ till: v })} label="Till month" /></Field>
       <Field label={rangeLabel}><Select value={f.range} onChange={(v) => set({ range: v as TrackFilter['range'], ...(v !== 'all' && { year: 'all', month: 'all', till: false }) })} options={RANGES} /></Field>
       <Field label="Group"><Select value={f.grp} onChange={(v) => set({ grp: v })} options={groups} /></Field>
+      {(f.timing !== 'all' || f.targeted) && (
+        <Field label="Card filter">
+          <button onClick={() => set({ timing: 'all', targeted: false })} className="inline-flex h-8 items-center gap-1.5 rounded-full bg-navy-900 px-3 text-[12.5px] font-medium text-white hover:bg-navy-800" title="Clear the card filter">
+            {[f.targeted && 'Targeted', f.timing !== 'all' && TIMING_LABEL[f.timing]].filter(Boolean).join(' · ')} <span aria-hidden>✕</span>
+          </button>
+        </Field>
+      )}
     </FilterBar>
   )
 }
@@ -109,7 +118,7 @@ export function Renewals() {
       <TrackFilters f={f} set={set} reset={reset} years={years} groups={[{ value: 'all', label: 'AMC + O&M' }, { value: 'AMC', label: 'AMC' }, { value: 'O&M', label: 'O&M' }]} statusLabels={['Open', 'Closed']} rangeLabel="End date" />
       <KpiGrid cols={4}>
         <Kpi label="Contracts" value={unranged.length} sub={val(unranged)} icon={Hash} selected={f.range === 'all'} onClick={() => set({ range: 'all' })} />
-        <Kpi label="Contract value" value={val(rows)} icon={Wallet} />
+        <Kpi label="Contract value" value={val(unranged)} icon={Wallet} sub="All contracts" selected={f.range === 'all'} onClick={() => set({ range: 'all' })} />
         <Kpi label="Expiring in 30 days" value={expiring30} icon={CalendarClock} tone={expiring30 ? 'serious' : 'good'} sub="Renew soon" selected={f.range === '30'} onClick={() => setRange('30')} />
         <Kpi label="Already expired" value={expired} icon={FileWarning} tone={expired ? 'critical' : 'good'} sub="Past end date" selected={f.range === 'overdue'} onClick={() => setRange('overdue')} />
       </KpiGrid>
@@ -200,7 +209,9 @@ export function InvoiceTracking() {
   const years = useInvoiceYears()
   const rows = useMemo(() => invoiceTracking(invoices, f), [invoices, f])
   // Cards use every filter except Status, so the whole flow stays visible
-  const fl = useMemo(() => invoiceFlow(invoiceTracking(invoices, { ...f, status: 'all' })), [invoices, f])
+  const fl = useMemo(() => invoiceFlow(invoiceTracking(invoices, { ...f, status: 'all', timing: 'all', targeted: false })), [invoices, f])
+  const card = (p: Partial<TrackFilter>) => set({ timing: 'all', targeted: false, ...p })
+  const plain = f.timing === 'all' && !f.targeted
   const split = splitTill(rows, f, invTrackDate)
   const tot = (rs: Invoice[], k: (r: Invoice) => number) => rs.reduce((s, r) => s + k(r), 0)
 
@@ -208,15 +219,15 @@ export function InvoiceTracking() {
     <Page title="Invoice Tracking" subtitle="Planned invoices by Invoice Plan Date (falls back to Invoice Date). Click a card to filter the table.">
       <TrackFilters f={f} set={set} reset={reset} years={years} groups={groupOptions()} statusLabels={['To invoice', 'Invoiced']} rangeLabel="Plan date" />
       <Flow>
-        <FlowCard label="Planned" primary={aed(fl.planned.value)} secondary={plural(fl.planned.count, 'invoice')} accent={PLAN} selected={f.status === 'all'} onClick={() => set({ status: 'all' })} />
+        <FlowCard label="Planned" primary={aed(fl.planned.value)} secondary={plural(fl.planned.count, 'invoice')} accent={PLAN} selected={f.status === 'all' && plain} onClick={() => card({ status: 'all' })} />
         <FlowArrow />
-        <FlowCard label="Invoiced" primary={aed(fl.invoiced.value)} secondary={`${plural(fl.invoiced.count, 'invoice')} · ${pct(fl.invoiced.value, fl.planned.value)} of plan`} accent={ACTUAL} selected={f.status === 'closed'} onClick={() => set({ status: f.status === 'closed' ? 'all' : 'closed' })} />
+        <FlowCard label="Invoiced" primary={aed(fl.invoiced.value)} secondary={`${plural(fl.invoiced.count, 'invoice')} · ${pct(fl.invoiced.value, fl.planned.value)} of plan`} accent={ACTUAL} selected={f.status === 'closed' && plain} onClick={() => card({ status: f.status === 'closed' && plain ? 'all' : 'closed' })} />
         <FlowArrow />
-        <FlowCard label="Pending" primary={aed(fl.pending.value)} secondary={plural(fl.pending.count, 'item')} sub={fl.pendingLate ? <><StatusDot tone="critical" />{fl.pendingLate} past plan date</> : undefined} accent="#f2a600" selected={f.status === 'open'} onClick={() => set({ status: f.status === 'open' ? 'all' : 'open' })} />
+        <FlowCard label="Pending" primary={aed(fl.pending.value)} secondary={plural(fl.pending.count, 'item')} sub={fl.pendingLate ? <><StatusDot tone="critical" />{fl.pendingLate} past plan date</> : undefined} accent="#f2a600" selected={f.status === 'open' && plain} onClick={() => card({ status: f.status === 'open' && plain ? 'all' : 'open' })} />
         <FlowArrow />
         <FlowSplit label="Invoiced vs plan date" parts={[
-          { label: 'On time', tone: 'good', primary: fl.onTimePct === null ? '–' : `${fl.onTimePct}%`, secondary: `${fl.onTime.count} · ${aed(fl.onTime.value)}` },
-          { label: 'Delayed', tone: 'critical', primary: fl.onTimePct === null ? '–' : `${100 - fl.onTimePct}%`, secondary: `${fl.delayed.count} · ${aed(fl.delayed.value)}` },
+          { label: 'On time', tone: 'good', primary: fl.onTimePct === null ? '–' : `${fl.onTimePct}%`, secondary: `${fl.onTime.count} · ${aed(fl.onTime.value)}`, selected: f.timing === 'ontime', onClick: () => card(f.timing === 'ontime' ? { status: 'all' } : { timing: 'ontime', status: 'all' }) },
+          { label: 'Delayed', tone: 'critical', primary: fl.onTimePct === null ? '–' : `${100 - fl.onTimePct}%`, secondary: `${fl.delayed.count} · ${aed(fl.delayed.value)}`, selected: f.timing === 'delayed', onClick: () => card(f.timing === 'delayed' ? { status: 'all' } : { timing: 'delayed', status: 'all' }) },
         ]} />
       </Flow>
       <Card pad={!!split}>
@@ -256,7 +267,10 @@ export function PaymentTracking() {
   const [f, set, reset] = usePageFilters('paymentTracking')
   const years = useInvoiceYears()
   const rows = useMemo(() => paymentTracking(invoices, f), [invoices, f])
-  const fl = useMemo(() => paymentFlow(paymentTracking(invoices, { ...f, status: 'all' })), [invoices, f])
+  const fl = useMemo(() => paymentFlow(paymentTracking(invoices, { ...f, status: 'all', timing: 'all', targeted: false })), [invoices, f])
+  const card = (p: Partial<TrackFilter>) => set({ timing: 'all', targeted: false, ...p })
+  const plain = f.timing === 'all' && !f.targeted
+  const pick = (t: TrackFilter['timing'], status: TrackFilter['status']) => card(f.timing === t ? { status: 'all' } : { timing: t, status })
   const split = splitTill(rows, f, invTrackDate)
   const tot = (rs: Invoice[], k: (r: Invoice) => number) => rs.reduce((s, r) => s + k(r), 0)
 
@@ -264,22 +278,20 @@ export function PaymentTracking() {
     <Page title="Payment Tracking" subtitle="Invoiced items. Year/Month use the Invoice Plan Date; the range filter uses the Payment Due Date. Click a card to filter the table.">
       <TrackFilters f={f} set={set} reset={reset} years={years} groups={groupOptions()} statusLabels={['Outstanding', 'Collected']} rangeLabel="Due date" />
       <Flow>
-        <FlowCard label="Invoiced" primary={aed(fl.invoiced.value)} secondary={plural(fl.invoiced.count, 'invoice')} accent={PLAN} selected={f.status === 'all'} onClick={() => set({ status: 'all' })} />
+        <FlowCard label="Invoiced" primary={aed(fl.invoiced.value)} secondary={plural(fl.invoiced.count, 'invoice')} accent={PLAN} selected={f.status === 'all' && plain} onClick={() => card({ status: 'all' })} />
         <FlowArrow />
-        <FlowCard label="Targeted" primary={aed(fl.targeted.value)} secondary={plural(fl.targeted.count, 'invoice')} accent="#6a4ce2" />
+        <FlowCard label="Targeted" primary={aed(fl.targeted.value)} secondary={plural(fl.targeted.count, 'invoice')} accent="#6a4ce2" selected={f.targeted} onClick={() => card(f.targeted ? { status: 'all' } : { targeted: true, status: 'all' })} />
         <FlowArrow />
-        <FlowCard label="Collected" primary={aed(fl.collected.value)} secondary={plural(fl.collected.count, 'payment')} sub={`${pct(fl.collected.value, fl.invoiced.value)} of invoiced`} accent={ACTUAL} selected={f.status === 'closed'} onClick={() => set({ status: f.status === 'closed' ? 'all' : 'closed' })} />
+        <FlowCard label="Collected" primary={aed(fl.collected.value)} secondary={plural(fl.collected.count, 'payment')} sub={`${pct(fl.collected.value, fl.invoiced.value)} of invoiced`} accent={ACTUAL} selected={f.status === 'closed' && plain} onClick={() => card({ status: f.status === 'closed' && plain ? 'all' : 'closed' })} />
         <FlowArrow />
-        <button title={f.status === 'open' ? 'Click again to clear this filter' : 'Click to filter by this'} onClick={() => set({ status: f.status === 'open' ? 'all' : 'open' })} className="flex min-w-[260px] flex-[1.6] text-left">
-          <FlowSplit className={f.status === 'open' ? 'w-full border-navy-900! ring-2 ring-navy-900/15' : 'w-full hover:border-slate-300'} label="Balance to collect" total={aed(fl.balance.value)} parts={[
-            { label: 'Overdue', tone: 'critical', primary: aed(fl.overdue.value), secondary: plural(fl.overdue.count, 'invoice') },
-            { label: 'Upcoming', tone: 'neutral', primary: aed(fl.upcoming.value), secondary: plural(fl.upcoming.count, 'invoice') },
-          ]} />
-        </button>
+        <FlowSplit label="Balance to collect" total={aed(fl.balance.value)} selected={f.status === 'open' && plain} onClick={() => card({ status: f.status === 'open' && plain ? 'all' : 'open' })} parts={[
+          { label: 'Overdue', tone: 'critical', primary: aed(fl.overdue.value), secondary: plural(fl.overdue.count, 'invoice'), selected: f.timing === 'overdue', onClick: () => pick('overdue', 'open') },
+          { label: 'Upcoming', tone: 'neutral', primary: aed(fl.upcoming.value), secondary: plural(fl.upcoming.count, 'invoice'), selected: f.timing === 'upcoming', onClick: () => pick('upcoming', 'open') },
+        ]} />
         <FlowArrow />
         <FlowSplit label="Collected vs due date" parts={[
-          { label: 'On time', tone: 'good', primary: fl.onTimePct === null ? '–' : `${fl.onTimePct}%`, secondary: `${fl.onTime.count} · ${aed(fl.onTime.value)}` },
-          { label: 'Delayed', tone: 'critical', primary: fl.onTimePct === null ? '–' : `${100 - fl.onTimePct}%`, secondary: `${fl.delayed.count} · ${aed(fl.delayed.value)}` },
+          { label: 'On time', tone: 'good', primary: fl.onTimePct === null ? '–' : `${fl.onTimePct}%`, secondary: `${fl.onTime.count} · ${aed(fl.onTime.value)}`, selected: f.timing === 'ontime', onClick: () => pick('ontime', 'all') },
+          { label: 'Delayed', tone: 'critical', primary: fl.onTimePct === null ? '–' : `${100 - fl.onTimePct}%`, secondary: `${fl.delayed.count} · ${aed(fl.delayed.value)}`, selected: f.timing === 'delayed', onClick: () => pick('delayed', 'all') },
         ]} />
       </Flow>
       <Card pad={!!split}>
@@ -309,6 +321,16 @@ export function CashInflow() {
       </div>
     )
   }
+  // Card filter: keep groups/clients with money in that bucket (hidden ones have 0 there, so the column still adds up)
+  const bucket = (n: { overdue: number; overdueF: number; cols: number[]; colsF: number[] }) => {
+    const add = (a: number[], from: number, to?: number) => a.slice(from, to).reduce((x, y) => x + y, 0)
+    if (f.focus === 'overdue') return n.overdue + n.overdueF > 0
+    if (f.focus === 'month') return add(n.cols, 0, 4) + add(n.colsF, 0, 4) > 0
+    if (f.focus === 'next') return add(n.cols, 4) + add(n.colsF, 4) > 0
+    return true
+  }
+  const tree = d.tree.filter(bucket).map((g) => ({ ...g, clients: g.clients.filter(bucket) }))
+  const focus = (k: string) => ({ selected: f.focus === k, onClick: () => set({ focus: f.focus === k ? 'all' : k }) })
   const thisMonth = d.total.cols.slice(0, 4).reduce((a, b) => a + b, 0) + (f.forecast ? d.total.colsF.slice(0, 4).reduce((a, b) => a + b, 0) : 0)
   const next5 = d.total.cols.slice(4).reduce((a, b) => a + b, 0) + (f.forecast ? d.total.colsF.slice(4).reduce((a, b) => a + b, 0) : 0)
   const overdue = d.total.overdue + d.total.overdueF
@@ -319,14 +341,14 @@ export function CashInflow() {
         <Toggle checked={f.forecast} onChange={(x) => set({ forecast: x })} label="Include forecast (planned invoices not yet raised, expected at Plan Date + Credit Days)" />
       </FilterBar>
       <KpiGrid cols={4}>
-        <Kpi label="Overdue" value={aed(overdue)} icon={FileWarning} tone={overdue ? 'critical' : 'good'} sub="Past due date" />
-        <Kpi label="Due this month" value={aed(thisMonth)} icon={CalendarClock} />
-        <Kpi label="Next 5 months" value={aed(next5)} icon={Coins} />
-        <Kpi label="Total expected" value={aed(d.totalSum)} icon={Wallet} sub={f.forecast ? 'Incl. forecast' : 'Actual outstanding only'} />
+        <Kpi label="Overdue" value={aed(overdue)} icon={FileWarning} tone={overdue ? 'critical' : 'good'} sub="Past due date" {...focus('overdue')} />
+        <Kpi label="Due this month" value={aed(thisMonth)} icon={CalendarClock} {...focus('month')} />
+        <Kpi label="Next 5 months" value={aed(next5)} icon={Coins} {...focus('next')} />
+        <Kpi label="Total expected" value={aed(d.totalSum)} icon={Wallet} sub={f.forecast ? 'Incl. forecast' : 'Actual outstanding only'} selected={f.focus === 'all'} onClick={() => set({ focus: 'all' })} />
       </KpiGrid>
       <Card pad={false} title="Inflow by group and client" subtitle={f.forecast ? 'Forecast amounts in italics (+)' : undefined}
-        right={<button className="text-xs font-medium text-brand-600 hover:underline" onClick={() => ex.setAll(d.tree.map((g) => g.key))}>Expand all</button>}>
-        {d.tree.length ? (
+        right={<button className="text-xs font-medium text-brand-600 hover:underline" onClick={() => ex.setAll(tree.map((g) => g.key))}>Expand all</button>}>
+        {tree.length ? (
           <TableWrap max={680}>
             <table className="tbl">
               <thead>
@@ -338,7 +360,7 @@ export function CashInflow() {
                 </tr>
               </thead>
               <tbody>
-                {d.tree.map((g) => (
+                {tree.map((g) => (
                   <Fragment key={g.key}>
                     <tr className="bg-slate-50/80">
                       <td><Expander open={ex.has(g.key)} onClick={() => ex.toggle(g.key)}><GroupTag group={g.key} /></Expander></td>

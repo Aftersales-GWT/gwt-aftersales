@@ -237,7 +237,7 @@ function finish(s: ReturnType<typeof pvaShell>): PvaResult {
   return { months: s.months, groups, total }
 }
 
-type PvaF = Filters['invPlan']
+type PvaF = Omit<Filters['invPlan'], 'tag'>
 const periodTest = (f: PvaF) => {
   const tillMode = f.month !== 'all' && f.till
   const mo = +f.month

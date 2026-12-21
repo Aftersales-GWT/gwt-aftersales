@@ -141,7 +141,7 @@ export function SiteReport() {
         <Kpi label="Low lights" value={d.ll.length} icon={ListTodo} selected={f.risk === 'all' && f.status === 'all'} onClick={() => set({ risk: 'all', status: 'all' })} />
         <Kpi label="Open items" value={d.kpi.open} icon={AlertOctagon} tone={d.kpi.open ? 'warning' : 'good'} sub={d.kpi.open ? 'Need action' : 'All closed'} selected={f.status === 'Open'} onClick={() => set({ status: f.status === 'Open' ? 'all' : 'Open' })} />
         <Kpi label="High risk" value={d.kpi.high} icon={AlertOctagon} tone={d.kpi.high ? 'critical' : 'good'} sub="Low lights rated High" selected={f.risk === 'High'} onClick={() => set({ risk: f.risk === 'High' ? 'all' : 'High' })} />
-        <Kpi label="High lights" value={d.hl.length} icon={Lightbulb} />
+        <Kpi label="High lights" value={d.hl.length} icon={Lightbulb} hint="Jump to the high lights" onClick={() => document.getElementById('highlights')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
       </KpiGrid>
 
       <Card title="Low lights" subtitle={`${d.kpi.resolved} resolved · ${d.kpi.open} open`} pad={false}>
@@ -167,6 +167,7 @@ export function SiteReport() {
         ) : <Empty title={status.site.state === 'ok' && !lowLights.length ? 'The site sheet has no low lights' : 'No low lights match these filters'} />}
       </Card>
 
+      <div id="highlights" className="scroll-mt-4" />
       <Card title="High lights" pad={false}>
         {d.hl.length ? (
           <TableWrap>

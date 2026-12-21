@@ -6,7 +6,7 @@ import { Badge, Card, Empty, Expander, Field, FilterBar, GroupChips, GroupTag, K
 import { AGING_BUCKETS, arRecovery, invoicePlan, latePayers, paymentTarget, rcOverview, type PvaResult, type Trend } from '../calc/finance'
 import { MONTHS, groupColor, hasText } from '../lib/constants'
 import { aed, date, money, pct, plural } from '../lib/format'
-import { useInvoiceYears } from '../lib/hooks'
+import { trackPatch, useGo, useInvoiceYears } from '../lib/hooks'
 import { useData } from '../store/data'
 import { usePageFilters } from '../store/filters'
 import { ACTUAL, AGING_RAMP, PLAN } from './Overview'
@@ -17,6 +17,8 @@ export function RcOverview() {
   const [f, set, reset] = usePageFilters('rc')
   const years = useInvoiceYears()
   const d = useMemo(() => rcOverview(invoices, f), [invoices, f])
+  const go = useGo()
+  const yr = f.year
   const ex = useExpand()
   const t = d.total
 
@@ -28,11 +30,11 @@ export function RcOverview() {
         <Field label="Group"><Select value={f.group} onChange={(v) => set({ group: v })} options={groupOptions()} /></Field>
       </FilterBar>
       <KpiGrid cols={5}>
-        <Kpi label="Invoice raised" value={aed(t.invRaised)} icon={FileCheck2} accent={PLAN} />
-        <Kpi label="Payment collected" value={aed(t.payColl)} icon={HandCoins} accent={ACTUAL} />
-        <Kpi label="Balance (all-time)" value={aed(t.balance)} icon={Wallet} sub={`${pct(t.allCollected, t.allInvoiced)} collected overall`} />
-        <Kpi label="Overdue" value={aed(t.payDue)} icon={FileWarning} tone={t.payDue ? 'critical' : 'good'} />
-        <Kpi label="Not yet due" value={aed(t.notDue)} icon={Hourglass} />
+        <Kpi label="Invoice raised" value={aed(t.invRaised)} icon={FileCheck2} accent={PLAN} hint="Open Invoice Tracking: invoiced items" onClick={() => go('invoiceTracking', trackPatch({ grp: f.group, year: yr, status: 'closed' }), '/finance/invoices')} />
+        <Kpi label="Payment collected" value={aed(t.payColl)} icon={HandCoins} accent={ACTUAL} hint="Open Payment Tracking: collected items" onClick={() => go('paymentTracking', trackPatch({ grp: f.group, year: yr, status: 'closed' }), '/finance/payments')} />
+        <Kpi hint="Open AR & Recovery: all outstanding" onClick={() => go('ar', { group: f.group, status: 'all', aging: 'all' }, '/finance/ar')} label="Balance (all-time)" value={aed(t.balance)} icon={Wallet} sub={`${pct(t.allCollected, t.allInvoiced)} collected overall`} />
+        <Kpi label="Overdue" value={aed(t.payDue)} icon={FileWarning} tone={t.payDue ? 'critical' : 'good'} hint="Open AR & Recovery: overdue" onClick={() => go('ar', { group: f.group, status: 'Overdue', aging: 'all' }, '/finance/ar')} />
+        <Kpi label="Not yet due" value={aed(t.notDue)} icon={Hourglass} hint="Open AR & Recovery: not due" onClick={() => go('ar', { group: f.group, status: 'Not Due', aging: 'all' }, '/finance/ar')} />
       </KpiGrid>
       <BarCard title="Raised vs collected by group" subtitle="In the selected period" data={d.groups.map((g) => ({ group: g.name, invRaised: g.invRaised, payColl: g.payColl }))} xKey="group" xLabel="Group" series={[{ key: 'invRaised', label: 'Invoice raised', color: PLAN }, { key: 'payColl', label: 'Payment collected', color: ACTUAL }]} fmt={aed} height={240} />
       <Card title="By group and client" pad={false} right={<button className="text-xs font-medium text-brand-600 hover:underline" onClick={() => ex.setAll(d.groups.map((g) => g.name))}>Expand all</button>}>
@@ -73,6 +75,8 @@ export function ArRecovery() {
   const invoices = useData((s) => s.invoices)
   const [f, set, reset] = usePageFilters('ar')
   const d = useMemo(() => arRecovery(invoices, f), [invoices, f])
+  const go = useGo()
+  const unfiltered = f.status === 'all' && f.aging === 'all' && f.grade === 'all' && !f.notesOnly
   const ex = useExpand()
   const k = d.kpi
 
@@ -88,12 +92,12 @@ export function ArRecovery() {
       </FilterBar>
 
       <KpiGrid>
-        <Kpi label="Total invoiced" value={aed(k.totInv)} icon={FileCheck2} />
+        <Kpi label="Total invoiced" value={aed(k.totInv)} icon={FileCheck2} hint="Open R&C Overview for this group" onClick={() => go('rc', { group: f.group, period: 'all', year: 'all' }, '/finance/rc')} />
         <Kpi label="Outstanding" value={aed(k.totOut)} icon={Wallet} sub="Show all" selected={f.status === 'all' && f.aging === 'all'} onClick={() => set({ status: 'all', aging: 'all' })} />
         <Kpi label="Overdue" value={aed(k.totOD)} icon={FileWarning} tone={k.totOD ? 'critical' : 'good'} sub={`${pct(k.totOD, k.totOut)} of outstanding`} selected={f.status === 'Overdue'} onClick={() => set({ status: f.status === 'Overdue' ? 'all' : 'Overdue' })} />
         <Kpi label="Not due" value={aed(k.totND)} icon={Hourglass} selected={f.status === 'Not Due'} onClick={() => set({ status: f.status === 'Not Due' ? 'all' : 'Not Due' })} />
         <Kpi label="Over 120 days" value={aed(k.tot120)} icon={AlarmClock} tone={k.tot120 ? 'critical' : 'good'} selected={f.aging === 'gt120'} onClick={() => set({ aging: f.aging === 'gt120' ? 'all' : 'gt120' })} />
-        <Kpi label="Clients" value={k.clientsCount} icon={Users} />
+        <Kpi label="Clients" value={k.clientsCount} icon={Users} sub="Clear filters" selected={unfiltered} onClick={() => set({ status: 'all', aging: 'all', grade: 'all', notesOnly: false })} />
       </KpiGrid>
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
@@ -171,7 +175,7 @@ export function LatePayers() {
       </FilterBar>
       <KpiGrid cols={4}>
         <Kpi label="Late-paying clients" value={d.all} icon={Users} selected={f.trend === 'all'} onClick={() => set({ trend: 'all' })} />
-        <Kpi label="Average days late" value={`${d.avgAll}d`} icon={Timer} />
+        <Kpi label="Average days late" value={`${d.avgAll}d`} icon={Timer} sub="Sort by average delay" selected={f.sort === 'avgDays'} onClick={() => set({ sort: 'avgDays' })} />
         <Kpi label="Getting worse" value={d.worsening} icon={ArrowUpRight} tone={d.worsening ? 'critical' : 'good'} sub="Recent payments later" selected={f.trend === 'worse'} onClick={() => set({ trend: f.trend === 'worse' ? 'all' : 'worse' })} />
         <Kpi label="Improving" value={d.improving} icon={ArrowDownRight} tone="good" sub="Recent payments sooner" selected={f.trend === 'better'} onClick={() => set({ trend: f.trend === 'better' ? 'all' : 'better' })} />
       </KpiGrid>
@@ -213,8 +217,18 @@ export function LatePayers() {
 }
 
 /* ── Plan vs actual (shared) ────────────────────────────────────────── */
-function PvaTable({ d, planLabel, actLabel, tagBadges }: { d: PvaResult; planLabel: string; actLabel: string; tagBadges: (tags: Set<string>) => React.ReactNode }) {
+function PvaTable({ d: full, planLabel, actLabel, tagBadges, tag = 'all' }: { d: PvaResult; planLabel: string; actLabel: string; tagBadges: (tags: Set<string>) => React.ReactNode; tag?: string }) {
   const ex = useExpand()
+  // A timing card keeps only clients carrying that flag; group and total rows add up what is shown
+  const d = useMemo<PvaResult>(() => {
+    if (tag === 'all') return full
+    const sum = <T extends { plan: number; actual: number; planCnt: number; actCnt: number }>(xs: T[]) =>
+      xs.reduce((t, x) => ({ plan: t.plan + x.plan, actual: t.actual + x.actual, planCnt: t.planCnt + x.planCnt, actCnt: t.actCnt + x.actCnt }), { plan: 0, actual: 0, planCnt: 0, actCnt: 0 })
+    const groups = full.groups
+      .map((g) => { const clients = g.clients.filter((c) => c.tags.has(tag)); return { ...g, ...sum(clients), clients } })
+      .filter((g) => g.clients.length)
+    return { ...full, groups, total: sum(groups) }
+  }, [full, tag])
   if (!d.groups.length) return <Empty title="No data for this selection" />
   return (
     <TableWrap max={640}>
@@ -270,22 +284,24 @@ export function InvoicePlan() {
   const invoices = useData((s) => s.invoices)
   const [f, set, reset] = usePageFilters('invPlan')
   const d = useMemo(() => invoicePlan(invoices, f), [invoices, f])
+  const go = useGo()
+  const tagCard = (t: string) => ({ selected: f.tag === t, onClick: () => set({ tag: f.tag === t ? 'all' : t }) })
   const tm = d.timing
   return (
     <Page title="Invoice Plan vs Actual" subtitle="Planned by Invoice Plan Date; actual by Invoice Date">
       <PvaFilters f={f} set={set} reset={reset} />
       {d.noPlanDates && <div className="rounded-lg bg-amber-50 px-4 py-2 text-sm text-amber-900">No Invoice Plan Dates found in the sheet — planned amounts will be empty.</div>}
       <KpiGrid cols={6}>
-        <Kpi label="Planned" value={aed(d.total.plan)} sub={plural(d.total.planCnt, 'invoice')} icon={CalendarClock} accent={PLAN} />
-        <Kpi label="Invoiced" value={aed(d.total.actual)} sub={`${pct(d.total.actual, d.total.plan)} of plan`} icon={FileCheck2} accent={ACTUAL} />
-        <Kpi label="On schedule" value={aed(tm.onPlan.amt)} sub={plural(tm.onPlan.cnt, 'invoice')} icon={CalendarCheck2} tone="good" />
-        <Kpi label="Backlog cleared" value={aed(tm.backlog.amt)} sub={`${tm.backlog.cnt} planned earlier`} icon={Landmark} tone="warning" />
-        <Kpi label="In advance" value={aed(tm.advance.amt)} sub={`${tm.advance.cnt} planned later`} icon={FastForward} />
-        <Kpi label="Still pending" value={aed(tm.pending.amt)} sub={`${tm.pending.cnt} past plan, not raised`} icon={CalendarX2} tone={tm.pending.cnt ? 'critical' : 'good'} />
+        <Kpi label="Planned" value={aed(d.total.plan)} sub={plural(d.total.planCnt, 'invoice')} icon={CalendarClock} accent={PLAN} hint="Open Invoice Tracking: all planned items" onClick={() => go('invoiceTracking', trackPatch({ grp: f.group, year: f.year, month: f.month, till: f.till, status: 'all' }), '/finance/invoices')} />
+        <Kpi label="Invoiced" value={aed(d.total.actual)} sub={`${pct(d.total.actual, d.total.plan)} of plan`} icon={FileCheck2} accent={ACTUAL} hint="Open Invoice Tracking: invoiced items" onClick={() => go('invoiceTracking', trackPatch({ grp: f.group, year: f.year, month: f.month, till: f.till, status: 'closed' }), '/finance/invoices')} />
+        <Kpi label="On schedule" value={aed(tm.onPlan.amt)} sub={plural(tm.onPlan.cnt, 'invoice')} icon={CalendarCheck2} tone="good" {...tagCard('onplan')} />
+        <Kpi label="Backlog cleared" value={aed(tm.backlog.amt)} sub={`${tm.backlog.cnt} planned earlier`} icon={Landmark} tone="warning" {...tagCard('backlog')} />
+        <Kpi label="In advance" value={aed(tm.advance.amt)} sub={`${tm.advance.cnt} planned later`} icon={FastForward} {...tagCard('advance')} />
+        <Kpi label="Still pending" value={aed(tm.pending.amt)} sub={`${tm.pending.cnt} past plan, not raised`} icon={CalendarX2} tone={tm.pending.cnt ? 'critical' : 'good'} hint="Open Invoice Tracking: not invoiced, past plan date" onClick={() => go('invoiceTracking', trackPatch({ grp: f.group, status: 'open', range: 'overdue' }), '/finance/invoices')} />
       </KpiGrid>
       {f.chart && <BarCard title="By month" data={d.months.map((m) => ({ month: MONTHS[m.m - 1], plan: m.plan, actual: m.actual }))} xKey="month" xLabel="Month" series={[{ key: 'plan', label: 'Planned', color: PLAN }, { key: 'actual', label: 'Invoiced', color: ACTUAL }]} fmt={aed} />}
       <Card title="By group and client" subtitle="Client rows show plan months → invoice months" pad={false}>
-        <PvaTable d={d} planLabel="Planned" actLabel="Invoiced" tagBadges={(t) => (
+        <PvaTable d={d} tag={f.tag} planLabel="Planned" actLabel="Invoiced" tagBadges={(t) => (
           <div className="flex flex-wrap gap-1">
             {t.has('backlog') && <Badge tone="warning">Backlog</Badge>}
             {t.has('onplan') && <Badge tone="good">On plan</Badge>}
@@ -302,14 +318,16 @@ export function PaymentTarget() {
   const [f, set, reset] = usePageFilters('payTarget')
   const d = useMemo(() => paymentTarget(invoices, f), [invoices, f])
   const gap = d.total.plan - d.total.actual
+  const go = useGo()
+  const open = (status: 'all' | 'open' | 'closed', extra: object = {}) => go('paymentTracking', trackPatch({ grp: f.group, status, ...extra }), '/finance/payments')
   return (
     <Page title="Payment Target vs Actual" subtitle="Target = invoice amount by Payment Due month. Collected is counted in the due month (or payment month if no due date).">
       <PvaFilters f={f} set={set} reset={reset} />
       <KpiGrid cols={4}>
-        <Kpi label="Target" value={aed(d.total.plan)} sub={plural(d.total.planCnt, 'invoice')} icon={CalendarClock} accent={PLAN} />
-        <Kpi label="Collected" value={aed(d.total.actual)} sub={plural(d.total.actCnt, 'payment')} icon={HandCoins} accent={ACTUAL} />
-        <Kpi label="Achieved" value={pct(d.total.actual, d.total.plan)} icon={CalendarCheck2} tone={d.total.plan && d.total.actual / d.total.plan >= 0.8 ? 'good' : 'warning'} />
-        <Kpi label="Gap" value={aed(Math.max(0, gap))} icon={FileWarning} tone={gap > 0 ? 'serious' : 'good'} />
+        <Kpi label="Target" value={aed(d.total.plan)} sub={plural(d.total.planCnt, 'invoice')} icon={CalendarClock} accent={PLAN} hint="Open Payment Tracking: all invoiced items" onClick={() => open('all')} />
+        <Kpi label="Collected" value={aed(d.total.actual)} sub={plural(d.total.actCnt, 'payment')} icon={HandCoins} accent={ACTUAL} hint="Open Payment Tracking: collected items" onClick={() => open('closed')} />
+        <Kpi label="Achieved" value={pct(d.total.actual, d.total.plan)} icon={CalendarCheck2} tone={d.total.plan && d.total.actual / d.total.plan >= 0.8 ? 'good' : 'warning'} hint="Open Payment Tracking: collected on time" onClick={() => open('all', { timing: 'ontime' })} />
+        <Kpi label="Gap" value={aed(Math.max(0, gap))} icon={FileWarning} tone={gap > 0 ? 'serious' : 'good'} hint="Open Payment Tracking: balance still to collect" onClick={() => open('open')} />
       </KpiGrid>
       {f.chart && <BarCard title="By month" data={d.months.map((m) => ({ month: MONTHS[m.m - 1], plan: m.plan, actual: m.actual }))} xKey="month" xLabel="Month" series={[{ key: 'plan', label: 'Target', color: PLAN }, { key: 'actual', label: 'Collected', color: ACTUAL }]} fmt={aed} />}
       <Card title="By group and client" subtitle="Client rows show due months → payment months" pad={false}>

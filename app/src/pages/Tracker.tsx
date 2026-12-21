@@ -35,6 +35,8 @@ export function FieldTracker() {
   // Cards set the stage filter; clicking the selected card again clears it
   const only = (keys: string[]) => f.stages.length === keys.length && keys.every((x) => f.stages.includes(x))
   const pick = (keys: string[]) => set({ stages: only(keys) ? [] : keys })
+  // Date cards: leads whose visit / report / proposal date falls in the selected period
+  const byDate = (field: string) => ({ selected: f.dateField === field, onClick: () => set({ dateField: f.dateField === field ? '' : field }) })
   const toggleStage = (s: string) => set({ stages: f.stages.includes(s) ? f.stages.filter((x) => x !== s) : [...f.stages, s] })
 
   return (
@@ -46,14 +48,14 @@ export function FieldTracker() {
       </FilterBar>
 
       <KpiGrid cols={8}>
-        <Kpi label="Visits planned" value={k.svPlanned} icon={CalendarDays} />
-        <Kpi label="Visits done" value={k.svCompleted} icon={CalendarCheck} />
-        <Kpi label="Reports out" value={k.reportOut} icon={FileText} />
-        <Kpi label="Proposals sent" value={k.proposals} icon={Send} />
+        <Kpi label="Visits planned" value={k.svPlanned} icon={CalendarDays} {...byDate('svPlanned')} />
+        <Kpi label="Visits done" value={k.svCompleted} icon={CalendarCheck} {...byDate('svCompleted')} />
+        <Kpi label="Reports out" value={k.reportOut} icon={FileText} {...byDate('reportDate')} />
+        <Kpi label="Proposals sent" value={k.proposals} icon={Send} {...byDate('proposalDate')} />
         <Kpi label="Won" value={k.won} sub={aed(k.wonVal)} icon={Trophy} selected={only(['Won'])} onClick={() => pick(['Won'])} />
         <Kpi label="Lost" value={k.lost} icon={XCircle} selected={only(['Lost'])} onClick={() => pick(['Lost'])} />
         <Kpi label="In pipeline" value={k.active} sub={aed(k.pipeline)} icon={Workflow} selected={only(OPEN_STAGES)} onClick={() => pick(OPEN_STAGES)} />
-        <Kpi label="Win rate" value={k.won + k.lost ? `${k.winRate}%` : '–'} sub={`${k.won} of ${k.won + k.lost} closed`} icon={Percent} tone={k.won + k.lost ? (k.winRate >= 50 ? 'good' : 'warning') : undefined} />
+        <Kpi label="Win rate" value={k.won + k.lost ? `${k.winRate}%` : '–'} sub={`${k.won} of ${k.won + k.lost} closed`} icon={Percent} tone={k.won + k.lost ? (k.winRate >= 50 ? 'good' : 'warning') : undefined} selected={only(['Won', 'Lost'])} onClick={() => pick(['Won', 'Lost'])} />
       </KpiGrid>
 
       <div className="no-print flex flex-wrap items-center gap-1.5">

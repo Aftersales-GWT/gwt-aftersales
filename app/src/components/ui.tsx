@@ -313,22 +313,34 @@ export function FlowCard({ label, primary, secondary, sub, accent, selected, onC
   )
 }
 
-/** One card split into two halves (e.g. Overdue | Upcoming, On time | Delayed). */
-export function FlowSplit({ label, total, parts, className }: { label: string; total?: ReactNode; parts: { label: string; primary: ReactNode; secondary?: ReactNode; tone?: Tone }[]; className?: string }) {
+/** One card split into two halves (e.g. Overdue | Upcoming, On time | Delayed). The header and each half can be clicked. */
+export function FlowSplit({ label, total, parts, className, selected, onClick }: { label: string; total?: ReactNode; parts: { label: string; primary: ReactNode; secondary?: ReactNode; tone?: Tone; onClick?: () => void; selected?: boolean }[]; className?: string; selected?: boolean; onClick?: () => void }) {
+  const hint = (on?: boolean) => (on ? 'Click again to clear this filter' : 'Click to filter by this')
   return (
-    <div className={clsx('card min-w-[260px] flex-[1.6] rounded-xl border border-slate-200/80 bg-white px-4 py-3 shadow-[0_1px_2px_rgba(16,24,40,0.04)]', className)}>
-      <div className="flex items-baseline justify-between gap-2">
-        <span className="text-[11px] font-semibold tracking-wide text-ink-3 uppercase">{label}</span>
-        {total && <span className="text-[13px] font-semibold text-ink">{total}</span>}
-      </div>
-      <div className="mt-1.5 grid grid-cols-2 divide-x divide-slate-200">
-        {parts.map((p, i) => (
-          <div key={p.label} className={i ? 'pl-3' : 'pr-3'}>
-            <div className="flex items-center gap-1.5 text-xs font-medium text-ink-2">{p.tone && <StatusDot tone={p.tone} />}{p.label}</div>
-            <div className="mt-0.5 text-[17px] leading-tight font-semibold tracking-tight whitespace-nowrap text-ink">{p.primary}</div>
-            {p.secondary && <div className="text-xs text-ink-3">{p.secondary}</div>}
-          </div>
-        ))}
+    <div className={clsx('card min-w-[260px] flex-[1.6] rounded-xl border bg-white px-2 py-2 shadow-[0_1px_2px_rgba(16,24,40,0.04)]', selected ? 'border-navy-900 ring-2 ring-navy-900/15' : 'border-slate-200/80', className)}>
+      {onClick ? (
+        <button onClick={onClick} title={hint(selected)} className="flex w-full items-baseline justify-between gap-2 rounded-lg px-2 py-1 text-left hover:bg-slate-50">
+          <span className="text-[11px] font-semibold tracking-wide text-ink-3 uppercase">{label}</span>
+          {total && <span className="text-[13px] font-semibold text-ink">{total}</span>}
+        </button>
+      ) : (
+        <div className="flex items-baseline justify-between gap-2 px-2 py-1">
+          <span className="text-[11px] font-semibold tracking-wide text-ink-3 uppercase">{label}</span>
+          {total && <span className="text-[13px] font-semibold text-ink">{total}</span>}
+        </div>
+      )}
+      <div className="mt-0.5 grid grid-cols-2 gap-1">
+        {parts.map((p) => {
+          const T = p.onClick ? 'button' : 'div'
+          return (
+            <T key={p.label} onClick={p.onClick} title={p.onClick ? hint(p.selected) : undefined}
+              className={clsx('rounded-lg px-2 py-1.5 text-left transition', p.selected ? 'bg-navy-900/6 ring-2 ring-navy-900/40' : p.onClick && 'hover:bg-slate-50')}>
+              <div className="flex items-center gap-1.5 text-xs font-medium text-ink-2">{p.tone && <StatusDot tone={p.tone} />}{p.label}</div>
+              <div className="mt-0.5 text-[17px] leading-tight font-semibold tracking-tight whitespace-nowrap text-ink">{p.primary}</div>
+              {p.secondary && <div className="text-xs text-ink-3">{p.secondary}</div>}
+            </T>
+          )
+        })}
       </div>
     </div>
   )

@@ -61,6 +61,8 @@ export function invoiceTracking(invoices: Invoice[], f: TrackFilter) {
       if (f.status === 'open' && r.invAmt > 0) return false // open = not yet invoiced
       if (f.status === 'closed' && r.invAmt === 0) return false
       if (r.invPlan === 0 && r.invAmt === 0) return false
+      if (f.timing === 'ontime' && !(r.invAmt > 0 && r.invDate && r.invPlanDate && r.invDate <= r.invPlanDate)) return false
+      if (f.timing === 'delayed' && !(r.invAmt > 0 && r.invDate && r.invPlanDate && r.invDate > r.invPlanDate)) return false
       const d = invTrackDate(r)
       return periodOk(d, f) && inRange(d, f.range)
     })
@@ -83,6 +85,12 @@ export function paymentTracking(invoices: Invoice[], f: TrackFilter) {
       if (r.invAmt === 0) return false
       if (f.status === 'open' && r.payDue <= 0) return false
       if (f.status === 'closed' && r.payDue > 0) return false
+      if (f.targeted && !(r.tgtPmt > 0)) return false
+      const overdue = !!r.payDueDate && r.payDueDate < todayISO()
+      if (f.timing === 'overdue' && !(r.payDue > 0 && overdue)) return false
+      if (f.timing === 'upcoming' && !(r.payDue > 0 && !overdue)) return false
+      if (f.timing === 'ontime' && !(r.payRec > 0 && r.payDate && r.payDueDate && r.payDate <= r.payDueDate)) return false
+      if (f.timing === 'delayed' && !(r.payRec > 0 && r.payDate && r.payDueDate && r.payDate > r.payDueDate)) return false
       // Year/Month use the plan date (same basis as Invoice Tracking); Range uses the due date
       return periodOk(invTrackDate(r), f) && inRange(r.payDueDate || r.invDate, f.range)
     })

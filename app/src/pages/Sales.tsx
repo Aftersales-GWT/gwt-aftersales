@@ -5,7 +5,7 @@ import { Badge, Card, Empty, Expander, Field, FilterBar, GroupChips, GroupTag, K
 import { PIPELINE_STAGES, normStage, orderPipeline, salesGroupCounts, salesHistory, salesOverview } from '../calc/sales'
 import { MONTHS, groupColor } from '../lib/constants'
 import { aed, date, money, pct, plural } from '../lib/format'
-import { useSalesYears } from '../lib/hooks'
+import { trackPatch, useGo, useSalesYears } from '../lib/hooks'
 import { useData } from '../store/data'
 import { usePageFilters } from '../store/filters'
 
@@ -17,6 +17,8 @@ export function SalesOverview() {
   const years = useSalesYears()
   const d = useMemo(() => salesOverview(orders, invoices, f), [orders, invoices, f])
   const counts = useMemo(() => salesGroupCounts(orders, f), [orders, f])
+  const go = useGo()
+  const toOrders = () => go('orders', { group: f.group, year: f.year, status: 'all' }, '/ops/orders')
   const ex = useExpand()
   const momData = d.momRows.map((r) => {
     const [y, m] = r.key.split('-')
@@ -34,10 +36,10 @@ export function SalesOverview() {
       </FilterBar>
 
       <KpiGrid cols={4}>
-        <Kpi label="Orders received" value={d.total.received} icon={Hash} sub={f.year === 'all' ? 'All years' : `Sales year ${f.year}`} />
-        <Kpi label="Order value (incl. tax)" value={aed(d.total.orderVal)} icon={ClipboardList} />
-        <Kpi label="Invoice plan" value={aed(d.total.invPlan)} icon={FileClock} sub={`Avg ${aed(d.total.invPlan / 12)} / month`} />
-        <Kpi label="Invoices raised" value={aed(d.total.invRaised)} icon={FileCheck2} sub={`${pct(d.total.invRaised, d.total.invPlan)} of plan`} tone={d.total.invPlan && d.total.invRaised / d.total.invPlan >= 0.8 ? 'good' : 'warning'} />
+        <Kpi label="Orders received" value={d.total.received} icon={Hash} sub={f.year === 'all' ? 'All years' : `Sales year ${f.year}`} hint="Open Order Status: all orders" onClick={toOrders} />
+        <Kpi label="Order value (incl. tax)" value={aed(d.total.orderVal)} icon={ClipboardList} hint="Open Order Status: all orders" onClick={toOrders} />
+        <Kpi label="Invoice plan" value={aed(d.total.invPlan)} icon={FileClock} sub={`Avg ${aed(d.total.invPlan / 12)} / month`} hint="Open Invoice Plan vs Actual" onClick={() => go('invPlan', { group: f.group, year: f.year, month: f.month, till: f.till, tag: 'all' }, '/finance/inv-plan')} />
+        <Kpi label="Invoices raised" value={aed(d.total.invRaised)} icon={FileCheck2} sub={`${pct(d.total.invRaised, d.total.invPlan)} of plan`} tone={d.total.invPlan && d.total.invRaised / d.total.invPlan >= 0.8 ? 'good' : 'warning'} hint="Open Invoice Tracking: invoiced items" onClick={() => go('invoiceTracking', trackPatch({ grp: f.group, year: f.year, month: f.month, till: f.till, status: 'closed' }), '/finance/invoices')} />
       </KpiGrid>
 
       <div className="grid gap-4 xl:grid-cols-5">
@@ -86,6 +88,7 @@ export function SalesHistory() {
   const { orders, invoices } = useData()
   const [f, set] = usePageFilters('salesHistory')
   const d = useMemo(() => salesHistory(orders, invoices, f.group), [orders, invoices, f.group])
+  const go = useGo()
   const ex = useExpand()
   const chart = d.years.map((y, i) => {
     const row: Record<string, string | number> = { year: String(y) }
@@ -96,7 +99,7 @@ export function SalesHistory() {
     <Page title="Sales History" subtitle={`Sales years ${d.years.join(', ') || '—'} · order value by Sales Year, invoiced by Invoice Plan Date`}>
       <FilterBar><Field label="Group"><GroupChips value={f.group} onChange={(g) => set({ group: g })} /></Field></FilterBar>
       <KpiGrid cols={3}>
-        {d.totals.map((t) => <Kpi key={t.year} label={`Sales year ${t.year}`} value={aed(t.value)} sub={`${plural(t.count, 'order')} · invoiced ${aed(t.invoiced)}`} icon={Layers} />)}
+        {d.totals.map((t) => <Kpi key={t.year} label={`Sales year ${t.year}`} value={aed(t.value)} sub={`${plural(t.count, 'order')} · invoiced ${aed(t.invoiced)}`} icon={Layers} hint={`Open Sales Overview for ${t.year}`} onClick={() => go('salesOverview', { year: String(t.year), group: f.group, month: 'all', till: false }, '/sales')} />)}
       </KpiGrid>
       <BarCard title="Order value by year" subtitle="Stacked by group" data={chart} xKey="year" xLabel="Year" series={groupSeries(d.rows.map((r) => r.group))} stacked fmt={aed} height={240} />
       <Card title="By group and client" pad={false}>
@@ -151,7 +154,7 @@ export function OrderPipeline() {
           const m = STAGE_META[s]
           return <Kpi key={s} label={s} value={d.byStage[s].count} sub={aed(d.byStage[s].value)} icon={m.icon} selected={f.stage === s} onClick={() => set({ stage: f.stage === s ? 'all' : s })} />
         })}
-        <Kpi label="Win rate" value={closed ? `${Math.round((d.byStage.Won.count / closed) * 100)}%` : '–'} sub={`${d.byStage.Won.count} of ${closed} closed`} icon={CheckCircle2} />
+        <Kpi label="Win rate" value={closed ? `${Math.round((d.byStage.Won.count / closed) * 100)}%` : '–'} sub={`${d.byStage.Won.count} of ${closed} closed`} icon={CheckCircle2} hint="Show won orders" selected={f.stage === 'Won'} onClick={() => set({ stage: f.stage === 'Won' ? 'all' : 'Won' })} />
       </KpiGrid>
       <FilterBar>
         <Field label="Stage">

@@ -12,8 +12,13 @@ export interface TrackFilter {
   status: 'open' | 'closed' | 'all'
   grp: string
   range: Range
+  /** Card filters: on time / delayed (done vs plan or due date), overdue / upcoming (still open) */
+  timing: Timing
+  /** Payment Tracking: only invoices with a Targeted Payment */
+  targeted: boolean
 }
-const track = (): TrackFilter => ({ year: 'all', month: 'all', till: false, status: 'open', grp: 'all', range: 'all' })
+export type Timing = 'all' | 'ontime' | 'delayed' | 'overdue' | 'upcoming'
+const track = (): TrackFilter => ({ year: 'all', month: 'all', till: false, status: 'open', grp: 'all', range: 'all', timing: 'all', targeted: false })
 
 export const defaultFilters = {
   dashboard: { year: THIS_YEAR, month: 'all', group: 'all' },
@@ -23,15 +28,15 @@ export const defaultFilters = {
   site: { month: 'all', risk: 'all', status: 'all' },
   orders: { group: 'all', year: THIS_YEAR, status: 'active', sales: 'all', sort: 'value', challengesOnly: false },
   late: { group: 'all', min: '1', sort: 'avgDays', trend: 'all' },
-  invPlan: { year: THIS_YEAR, month: 'all', till: false, group: 'all', chart: true },
+  invPlan: { year: THIS_YEAR, month: 'all', till: false, group: 'all', chart: true, tag: 'all' },
   payTarget: { year: THIS_YEAR, month: 'all', till: false, group: 'all', chart: true },
   renewals: track(),
   invoiceTracking: track(),
   paymentTracking: track(),
-  cashInflow: { forecast: false },
+  cashInflow: { forecast: false, focus: 'all' },
   salesHistory: { group: 'all' },
   pipeline: { stage: 'all' },
-  tracker: { period: 'month', view: 'list' as 'list' | 'kanban', month: 'all', stages: [] as string[] },
+  tracker: { period: 'month', view: 'list' as 'list' | 'kanban', month: 'all', stages: [] as string[], dateField: '' },
 }
 
 export type Filters = typeof defaultFilters
