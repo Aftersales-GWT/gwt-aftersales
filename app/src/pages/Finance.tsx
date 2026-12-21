@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { AlarmClock, ArrowDownRight, ArrowRight, ArrowUpRight, CalendarCheck2, CalendarClock, CalendarX2, FastForward, FileCheck2, FileWarning, HandCoins, Hourglass, Landmark, StickyNote, Timer, TrendingDown, TrendingUp, Users, Wallet } from 'lucide-react'
+import { AlarmClock, ArrowDownRight, ArrowRight, ArrowUpRight, CalendarCheck2, CalendarClock, CalendarX2, ChevronDown, ChevronRight, FastForward, FileCheck2, FileWarning, HandCoins, Hourglass, Landmark, StickyNote, Timer, TrendingDown, TrendingUp, Users, Wallet } from 'lucide-react'
 import { Fragment, useMemo } from 'react'
 import { BarCard, HBarList, Sparkline } from '../components/charts'
 import { Badge, Card, Empty, ExpandControls, Expander, Field, FilterBar, GroupChips, GroupTag, Kpi, KpiGrid, Page, Segmented, Select, TableWrap, Toggle, groupOptions, linkRow, monthOptions, toggleRow, useExpand, yearOptions, type Tone } from '../components/ui'
@@ -10,6 +10,7 @@ import { trackPatch, useGo, useInvoiceYears } from '../lib/hooks'
 import { useData } from '../store/data'
 import { usePageFilters } from '../store/filters'
 import { ACTUAL, AGING_RAMP, PLAN } from './Overview'
+import { InvoiceDetail } from '../components/InvoiceDetail'
 
 /* ── R&C overview ───────────────────────────────────────────────────── */
 export function RcOverview() {
@@ -82,6 +83,7 @@ export function ArRecovery() {
   const go = useGo()
   const unfiltered = f.status === 'all' && f.aging === 'all' && f.grade === 'all' && !f.notesOnly && !f.client
   const ex = useExpand()
+  const det = useExpand()
   const k = d.kpi
 
   return (
@@ -117,7 +119,7 @@ export function ArRecovery() {
       </div>
 
       <Card title={`${plural(d.clients.length, 'client')} · ${aed(d.grand)}`} subtitle={`${d.overdueCount} overdue · ${d.notDueCount} not due`} pad={false}
-        right={<ExpandControls onExpand={() => ex.setAll(d.clients.map((c) => c.client))} onCollapse={ex.clear} />}>
+        right={<ExpandControls onExpand={() => ex.setAll(d.clients.map((c) => c.client))} onCollapse={() => { ex.clear(); det.clear() }} />}>
         {d.clients.length ? (
           <TableWrap max={720}>
             <table className="tbl">
@@ -134,9 +136,10 @@ export function ArRecovery() {
                       <td>{c.maxDays > 0 ? <Badge tone={healthTone(c.maxDays)}>max {c.maxDays}d</Badge> : <Badge tone="good">Current</Badge>}</td>
                       <td>{c.rows.some((r) => hasText(r.notes)) && <StickyNote className="size-4 text-ink-4" />}</td>
                     </tr>
-                    {ex.has(c.client) && c.rows.map((r, i) => (
-                      <tr key={i}>
-                        <td className="pl-12 text-ink-2"><div>{r.inv || '—'}</div><div className="text-xs text-ink-3"><GroupTag group={r.group} /> {r.project && `· ${r.project}`}</div></td>
+                    {ex.has(c.client) && c.rows.map((r, i) => { const k = `${c.client}|${i}`, o = det.has(k); return (
+                      <Fragment key={i}>
+                      <tr {...toggleRow(det, k, o ? 'bg-brand-50/40' : undefined)} title={o ? 'Hide details' : 'Show details'}>
+                        <td className="pl-12 text-ink-2"><div className="flex items-center gap-1">{o ? <ChevronDown className="size-3.5 text-ink-4" /> : <ChevronRight className="size-3.5 text-ink-4" />}{r.inv || '—'}</div><div className="text-xs text-ink-3"><GroupTag group={r.group} /> {r.project && `· ${r.project}`}</div></td>
                         <td />
                         <td className="whitespace-nowrap text-ink-2">{date(r.invDate)}</td>
                         <td className="whitespace-nowrap text-ink-2">{date(r.payDueDate)}</td>
@@ -145,7 +148,9 @@ export function ArRecovery() {
                         <td>{r.status === 'Overdue' ? <Badge tone={healthTone(r.daysOD)}>{r.daysOD}d</Badge> : <Badge tone="neutral">{r.status || 'Not due'}</Badge>}</td>
                         <td className="max-w-xs text-xs text-ink-2">{hasText(r.notes) ? r.notes : ''}</td>
                       </tr>
-                    ))}
+                      {o && <tr className="bg-brand-50/40"><td colSpan={8} className="pl-17"><InvoiceDetail r={r} /></td></tr>}
+                      </Fragment>
+                    ) })}
                   </Fragment>
                 ))}
               </tbody>

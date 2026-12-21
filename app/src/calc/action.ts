@@ -143,7 +143,7 @@ export function cashColumns(): CashCol[] {
 }
 
 export interface CashAmounts { overdue: number; overdueF: number; cols: number[]; colsF: number[] }
-export interface CashEntry { inv: string; date: ISODate; amt: number; forecast: boolean; bucket: number | 'overdue' | -1 }
+export interface CashEntry { inv: string; date: ISODate; amt: number; forecast: boolean; bucket: number | 'overdue' | -1; row: Invoice }
 const blank = (n: number): CashAmounts => ({ overdue: 0, overdueF: 0, cols: Array(n).fill(0), colsF: Array(n).fill(0) })
 
 export function cashInflow(invoices: Invoice[], forecast: boolean) {
@@ -170,7 +170,7 @@ export function cashInflow(invoices: Invoice[], forecast: boolean) {
     const push = (date: ISODate, amt: number, f: boolean) => {
       const b = bucket(date)
       ;[G, C, total].forEach((n) => add(n, b, amt, f))
-      C.entries.push({ inv: r.inv || '—', date, amt, forecast: f, bucket: b })
+      C.entries.push({ inv: r.inv || '—', date, amt, forecast: f, bucket: b, row: r })
     }
     if (r.payDue > 0 && r.payDueDate) push(r.payDueDate, r.payDue, false)
     // Forecast: planned but not raised yet — expected on plan date + credit days

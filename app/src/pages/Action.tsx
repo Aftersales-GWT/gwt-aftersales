@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { CalendarClock, Coins, FileWarning, Hash, Wallet } from 'lucide-react'
+import { CalendarClock, ChevronDown, ChevronRight, Coins, FileWarning, Hash, Wallet } from 'lucide-react'
 import { Fragment, useMemo, type ReactNode } from 'react'
 import { Badge, Card, Empty, ExpandControls, Expander, Field, FilterBar, Flow, FlowArrow, FlowCard, FlowSplit, StatusDot, GroupTag, Kpi, KpiGrid, Page, Segmented, Select, TableWrap, Toggle, groupOptions, monthOptions, linkRow, toggleRow, useExpand, yearOptions, type Opt, type Tone } from '../components/ui'
 import {
@@ -10,6 +10,7 @@ import { daysUntil } from '../lib/dates'
 import { aed, compact, date, pct, plural } from '../lib/format'
 import { ACTUAL, PLAN } from './Overview'
 import { useContractYears, useGo, useInvoiceYears } from '../lib/hooks'
+import { InvoiceDetail } from '../components/InvoiceDetail'
 import type { Invoice, Order } from '../lib/types'
 import { useData } from '../store/data'
 import { usePageFilters, type TrackFilter } from '../store/filters'
@@ -141,10 +142,11 @@ interface Col<T> { head: string; cell: (r: T) => ReactNode; r?: boolean; sum?: (
 function TreeTable<T extends Invoice>({ rows, cols, label }: { rows: T[]; cols: Col<T>[]; label: (r: T) => ReactNode }) {
   const tree = useMemo(() => groupTree(rows), [rows])
   const ex = useExpand()
+  const det = useExpand()
   if (!rows.length) return <Empty title="Nothing here" />
   return (
     <div>
-      <ExpandControls className="justify-end px-4 pt-2" onExpand={() => ex.setAll(tree.flatMap((g) => [g.key, ...g.clients.map((c) => `${g.key}|${c.key}`)]))} onCollapse={ex.clear} />
+      <ExpandControls className="justify-end px-4 pt-2" onExpand={() => ex.setAll(tree.flatMap((g) => [g.key, ...g.clients.map((c) => `${g.key}|${c.key}`)]))} onCollapse={() => { ex.clear(); det.clear() }} />
       <TableWrap max={640}>
         <table className="tbl">
           <thead><tr><th>Group / client / invoice</th>{cols.map((c) => <th key={c.head} className={c.r ? 'r' : ''}>{c.head}</th>)}</tr></thead>
@@ -163,12 +165,18 @@ function TreeTable<T extends Invoice>({ rows, cols, label }: { rows: T[]; cols: 
                         <td><Expander depth={1} open={ex.has(ck)} onClick={() => ex.toggle(ck)}><span className="max-w-72 truncate font-medium text-ink-2" title={c.key}>{c.key}</span><span className="text-xs text-ink-3">({c.rows.length})</span></Expander></td>
                         {cols.map((col) => <td key={col.head} className={clsx(col.r && 'r', 'font-medium')}>{col.sum?.(c.rows)}</td>)}
                       </tr>
-                      {ex.has(ck) && c.rows.map((r, i) => (
-                        <tr key={i}>
-                          <td className="pl-16 text-ink-3">{label(r)}</td>
-                          {cols.map((col) => <td key={col.head} className={clsx(col.r && 'r', 'text-ink-2')}>{col.cell(r)}</td>)}
-                        </tr>
-                      ))}
+                      {ex.has(ck) && c.rows.map((r, i) => {
+                        const k = `${ck}|${i}`, o = det.has(k)
+                        return (
+                          <Fragment key={i}>
+                            <tr {...toggleRow(det, k, o ? 'bg-brand-50/40' : undefined)} title={o ? 'Hide details' : 'Show details'}>
+                              <td className="pl-12 text-ink-3"><span className="inline-flex items-center gap-1">{o ? <ChevronDown className="size-3.5 text-ink-4" /> : <ChevronRight className="size-3.5 text-ink-4" />}{label(r)}</span></td>
+                              {cols.map((col) => <td key={col.head} className={clsx(col.r && 'r', 'text-ink-2')}>{col.cell(r)}</td>)}
+                            </tr>
+                            {o && <tr className="bg-brand-50/40"><td colSpan={cols.length + 1} className="pl-17"><InvoiceDetail r={r} /></td></tr>}
+                          </Fragment>
+                        )
+                      })}
                     </Fragment>
                   )
                 })}
@@ -310,6 +318,7 @@ export function CashInflow() {
   const [f, set] = usePageFilters('cashInflow')
   const d = useMemo(() => cashInflow(invoices, f.forecast), [invoices, f.forecast])
   const ex = useExpand()
+  const det = useExpand()
   const v = (a: number, fc: number) => {
     if (!a && !fc) return <span className="text-ink-4">—</span>
     return (
@@ -345,7 +354,7 @@ export function CashInflow() {
         <Kpi label="Total expected" value={aed(d.totalSum)} icon={Wallet} sub={f.forecast ? 'Incl. forecast' : 'Actual outstanding only'} selected={f.focus === 'all'} onClick={() => set({ focus: 'all' })} />
       </KpiGrid>
       <Card pad={false} title="Inflow by group and client" subtitle={f.forecast ? 'Forecast amounts in italics (+)' : undefined}
-        right={<ExpandControls onExpand={() => ex.setAll(tree.flatMap((g) => [g.key, ...g.clients.map((c) => `${g.key}|${c.key}`)]))} onCollapse={ex.clear} />}>
+        right={<ExpandControls onExpand={() => ex.setAll(tree.flatMap((g) => [g.key, ...g.clients.map((c) => `${g.key}|${c.key}`)]))} onCollapse={() => { ex.clear(); det.clear() }} />}>
         {tree.length ? (
           <TableWrap max={680}>
             <table className="tbl">
@@ -376,14 +385,20 @@ export function CashInflow() {
                             {c.cols.map((x, i) => <td key={i} className="r">{v(x, c.colsF[i])}</td>)}
                             <td className="r font-medium">{compact(c.sum)}</td>
                           </tr>
-                          {ex.has(ck) && c.entries.filter((e) => e.bucket !== -1).map((e, i) => (
-                            <tr key={i}>
-                              <td className="pl-16 text-xs text-ink-3">{e.inv} · {date(e.date)}{e.forecast && <span className="ml-1 text-brand-600 italic">forecast</span>}</td>
-                              <td className="r text-xs">{e.bucket === 'overdue' ? compact(e.amt) : ''}</td>
-                              {d.cols.map((_, j) => <td key={j} className="r text-xs">{e.bucket === j ? compact(e.amt) : ''}</td>)}
-                              <td />
-                            </tr>
-                          ))}
+                          {ex.has(ck) && c.entries.filter((e) => e.bucket !== -1).map((e, i) => {
+                            const k = `${ck}|${i}`, o = det.has(k)
+                            return (
+                              <Fragment key={i}>
+                                <tr {...toggleRow(det, k, o ? 'bg-brand-50/40' : undefined)} title={o ? 'Hide details' : 'Show details'}>
+                                  <td className="pl-12 text-xs text-ink-3"><span className="inline-flex items-center gap-1">{o ? <ChevronDown className="size-3.5 text-ink-4" /> : <ChevronRight className="size-3.5 text-ink-4" />}{e.inv} · {date(e.date)}{e.forecast && <span className="ml-1 text-brand-600 italic">forecast</span>}</span></td>
+                                  <td className="r text-xs">{e.bucket === 'overdue' ? compact(e.amt) : ''}</td>
+                                  {d.cols.map((_, j) => <td key={j} className="r text-xs">{e.bucket === j ? compact(e.amt) : ''}</td>)}
+                                  <td />
+                                </tr>
+                                {o && <tr className="bg-brand-50/40"><td colSpan={d.cols.length + 3} className="pl-17"><InvoiceDetail r={e.row} /></td></tr>}
+                              </Fragment>
+                            )
+                          })}
                         </Fragment>
                       )
                     })}
